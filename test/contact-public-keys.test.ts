@@ -278,7 +278,8 @@ describe("algorithm-indexed contact public keys", () => {
         fingerprint: "legacy-fingerprint",
         publicKey: { raw: Uint8Array.from([1, 2, 3]) },
         mlKey: "a2Vt",
-        edPublicKeyBase64: "not-base64",
+        edPublicKeyBase64: "ZWQ=",
+        mlDsaPublicKeyBase64: "not-base64",
       });
 
       expect(() => contact.toExpectedSignerV2([])).toThrow(
@@ -292,10 +293,10 @@ describe("algorithm-indexed contact public keys", () => {
       ).toThrow("Duplicate expected-signer");
       expect(() =>
         contact.toExpectedSignerV2([ContactKeyId.ML_DSA_87]),
-      ).toThrow("does not contain");
-      expect(() =>
-        contact.toExpectedSignerV2(["pq:legacy-placeholder"]),
       ).toThrow("canonical Base64");
+      expect(() =>
+        contact.toExpectedSignerV2(["pq:future-signature-404"]),
+      ).toThrow("does not contain");
     });
   });
 });
