@@ -466,10 +466,11 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
   /**
    * Validates X25519 public-key material.
    *
-   * The validation accepts the supported public-key representations used by
-   * the package, including objects exposing a public-key type or raw key bytes.
+   * The legacy constructor requires a non-empty `{ raw: Uint8Array }` value.
+   * A type-only CryptoKey marker is not sufficient because Contact stores and
+   * serializes portable public-key bytes rather than live CryptoKey objects.
    *
-   * @param key - Public-key value to validate.
+   * @param key - Public-key wrapper to validate.
    *
    * @throws {@link MajikContactError}
    * Thrown when the supplied value is not a supported public-key structure.
