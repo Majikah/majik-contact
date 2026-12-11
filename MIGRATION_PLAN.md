@@ -131,7 +131,7 @@ The root package will add explicit versioned data types (`SerializedMajikContact
 
 ## 4. Finalized V2 contract
 
-This section records the design contract for Phase 2 onward. Implementation details may refine names only when required by TypeScript or repository conventions; changing wire semantics requires updating this document and the compatibility tests in the same PR.
+This section records the design contract for Phase 2 onward. The first stable `1.0.0` API refinement establishes raw bytes as the runtime representation while preserving the previously finalized Base64 wire format. Implementation details may refine names only when required by TypeScript or repository conventions; changing wire semantics requires updating this document and the compatibility tests in the same PR.
 
 ### 4.1 Key identifiers
 
@@ -254,7 +254,7 @@ Status legend: `[ ]` pending · `[x]` completed · `[~]` in progress · `[-]` in
 - [x] Audit the existing constructor, positional factory, public properties, metadata/status methods, address/display-name helpers, JSON serializer/parser, contact-card serializer, and Majik Message identity adapter.
 - [x] Document the exact legacy JSON and contact-card field names and their key mappings. Immutable V1 fixture files are scheduled for the test phase.
 - [x] Confirm the complete local `ContactKeyId` namespace against Majik Key's current `key-id.ts`.
-- [x] Finalize the canonical key-entry shape as `{ id: string; publicKey: string }`, with Base64 public-key material and an open identifier namespace.
+- [x] Finalize the serialized key-entry shape as `{ id: string; publicKey: string }` with Base64 values and an open identifier namespace; refine the live in-memory entry to raw `Uint8Array` before the first stable package publish.
 - [x] Finalize `schemaVersion: 2`, deterministic identifier ordering, duplicate rejection, replacement semantics, structural validation, and unknown-identifier preservation.
 - [x] Decide the V1/V2 public API layout: one version-neutral `MajikContact` root class with explicit V1/V2 wire types and migration helpers; no duplicate versioned runtime classes or package subpaths.
 - [x] Confirm that V2 output dual-writes the existing aliases during the compatibility window and legacy class properties remain deprecated adapters.
@@ -265,10 +265,10 @@ Status legend: `[ ]` pending · `[x]` completed · `[~]` in progress · `[-]` in
 
 - [x] Add the local frozen `ContactKeyId` object and associated value-union type, mirroring the full current Majik Key namespace.
 - [x] Add an open, namespaced identifier validation path so future unknown IDs can be represented.
-- [x] Add the canonical algorithm-indexed Base64 public-key collection as the contact's single source of truth.
-- [x] Add APIs to retrieve one key, list keys, retrieve decoded bytes, test for a key, set/replace a key, and remove a key.
+- [x] Add the canonical algorithm-indexed raw-byte public-key collection as the contact's single in-memory source of truth; Base64 is reserved for serialization and explicit encoded helpers.
+- [x] Add byte-native APIs to retrieve one key, list keys, test for a key, set/replace a key, and remove a key, plus explicitly named Base64 boundary helpers.
 - [x] Implement deterministic identifier ordering, duplicate-ID rejection during indexed construction, and upsert behavior for `setPublicKey`.
-- [x] Ensure callers cannot mutate the internal key-entry collection or decoded byte arrays returned by helpers.
+- [x] Ensure callers cannot mutate internal key material through supplied or returned byte arrays.
 - [x] Map the four existing fixed keys into their canonical identifiers while retaining the legacy constructor and positional factory.
 
 Implementation details:
