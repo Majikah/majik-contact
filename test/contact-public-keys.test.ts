@@ -270,10 +270,16 @@ describe("algorithm-indexed contact public keys", () => {
     });
 
     it("rejects empty, duplicate, absent, and malformed selected signer keys", () => {
-      const contact = createContact([
-        { id: ContactKeyId.ED25519, publicKey: "ZWQ=" },
-        { id: "pq:legacy-placeholder", publicKey: "not-base64" },
-      ]);
+      // The legacy adapter intentionally preserves historical optional
+      // string fields, including malformed Base64. The signer projection must
+      // reject such a value before exposing it to Signature verification.
+      const contact = new MajikContact({
+        id: "legacy-contact",
+        fingerprint: "legacy-fingerprint",
+        publicKey: { raw: Uint8Array.from([1, 2, 3]) },
+        mlKey: "a2Vt",
+        edPublicKeyBase64: "not-base64",
+      });
 
       expect(() => contact.toExpectedSignerV2([])).toThrow(
         "At least one expected-signer algorithm",
