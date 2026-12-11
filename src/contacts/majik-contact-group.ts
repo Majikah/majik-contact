@@ -1141,7 +1141,7 @@ export class MajikContactGroup {
       typeof id !== "string" ||
       id.length > SECURITY_LIMITS.maxGroupIdLength ||
       id.trim().length === 0 ||
-      /[\\u0000-\\u001f\\u007f]/.test(id)
+      /[\x00-\x1f\x7f]/.test(id)
     ) {
       throw new MajikContactGroupError("Group ID must be a bounded non-empty string without control characters");
     }
@@ -1201,7 +1201,7 @@ export class MajikContactGroup {
       typeof id !== "string" ||
       id.length > SECURITY_LIMITS.maxContactIdLength ||
       id.trim().length === 0 ||
-      /[\\u0000-\\u001f\\u007f]/.test(id)
+      /[\x00-\x1f\x7f]/.test(id)
     ) {
       throw new MajikContactGroupError("Contact ID must be a bounded non-empty string without control characters");
     }
