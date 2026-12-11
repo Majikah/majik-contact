@@ -398,7 +398,7 @@ describe("MajikContact", () => {
       );
 
       expect(contact.id).toBe(contactA.id);
-      expect(contact.publicKey).toBe(contactA.publicKey);
+      expect(contact.publicKey.raw).toEqual(contactA.publicKey.raw);
       expect(contact.fingerprint).toBe(contactA.fingerprint);
       expect(contact.mlKey).toBe(contactA.mlKey);
       expect(contact.meta.label).toBe("Alice");
