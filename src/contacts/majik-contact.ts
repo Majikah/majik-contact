@@ -717,10 +717,18 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
       );
     }
 
+    const currentMeta = cloneContactMetadata<TMeta>(
+      this.meta,
+      "Current contact metadata",
+    ) ?? {};
+    const safeUpdates = cloneContactMetadata<Partial<TMeta>>(
+      updates,
+      "Metadata updates",
+    ) ?? {};
     this.meta = {
-      ...this.meta,
-      ...updates,
-    };
+      ...currentMeta,
+      ...safeUpdates,
+    } as TMeta;
 
     this.updateTimestamp();
     return this;
