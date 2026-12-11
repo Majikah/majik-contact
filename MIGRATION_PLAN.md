@@ -1,6 +1,6 @@
 # Crypto-Agile Contact Migration Roadmap
 
-> **Status:** Phases 0–4 complete; the Contact-side Phase 5 Signature V2 adapter is merged; preparing the 0.3.0 package release before downstream upgrades  
+> **Status:** Phases 0–4 complete; the Contact-side Phase 5 Signature V2 adapter is merged; preparing the first stable 1.0.0 package release before downstream upgrades  
 > **Last updated:** 2026-12-12  
 > **Source of truth:** This document tracks the complete migration of Majik Contact to an algorithm-indexed, versioned contact model. Update it in every follow-up PR; do not let the checklist drift from the implementation.
 
@@ -363,10 +363,10 @@ Downstream audit and sequencing:
 
 - [x] Publish the migration/release notes and V1-to-V2 usage guide (`README.md`, `MIGRATION_GUIDE.md`, and `CHANGELOG.md`).
 - [ ] Confirm downstream consumers have an upgrade path before removing any aliases.
-- [x] Choose `0.3.0` as the pre-1.0 minor release for the algorithm-indexed/V2 API rollout; V1 parsing, legacy accessors, and dual-written aliases remain available.
-- [x] Align `package.json` and both root version declarations in `package-lock.json` to `0.3.0`.
+- [x] Choose `1.0.0` as the first stable major release, establishing the algorithm-indexed/V2 API and serialization contract as the stable package baseline. V1 parsing, legacy accessors, and dual-written aliases remain available for the documented compatibility window.
+- [x] Align `package.json` and both root version declarations in `package-lock.json` to `1.0.0`.
 - [ ] Publish and verify the package artifact and its exported entry points.
-- [ ] Create/push the `v0.3.0` tag after the release-preparation PR is merged; `.github/workflows/publish.yml` runs CI and publishes to npm from that tag.
+- [ ] Create/push the `v1.0.0` tag after the release-preparation PR is merged; `.github/workflows/publish.yml` runs CI and publishes to npm from that tag.
 - [ ] Verify the npm artifact, installed declarations, and V2 entry points after publication.
 - [ ] Track adoption and remaining deprecated API usage.
 - [ ] Schedule removal of legacy aliases only for a clearly announced breaking release.
@@ -406,4 +406,4 @@ For every implementation PR:
 
 ---
 
-**Current progress:** Phases 0–4 are complete. The Contact-side Phase 5 Signature V2 adapter and initial ecosystem audit are merged (PR #6; Node.js 20 and 22, 344 tests per runtime). The V2 API is implemented on `main`, but the published npm package is still `0.2.0`. This release-preparation PR aligns package metadata to `0.3.0`; downstream package integrations remain gated on merging this PR and publishing tag `v0.3.0`.
+**Current progress:** Phases 0–4 are complete. The Contact-side Phase 5 Signature V2 adapter and initial ecosystem audit are merged (PR #6; Node.js 20 and 22, 344 tests per runtime). The V2 API is implemented on `main`, but the published npm package is still `0.2.0`. This release-preparation PR aligns package metadata to the first stable `1.0.0`; downstream package integrations remain gated on merging this PR and publishing tag `v1.0.0`.
