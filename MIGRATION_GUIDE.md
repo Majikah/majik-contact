@@ -13,7 +13,7 @@ V1 stored each supported key in a dedicated field:
 | `edPublicKeyBase64` | `classic:ed25519` |
 | `mlDsaPublicKeyBase64` | `pq:ml-dsa-87` |
 
-V2 stores keys in one canonical array:
+Serialized V2 stores keys in one canonical array. Live `MajikContact` instances hold those same key values as raw bytes:
 
 ```ts
 {
@@ -38,6 +38,18 @@ Every `publicKey` value in the V2 `keys` array is a non-empty, canonical Base64 
 
 Unknown, correctly namespaced identifiers are retained. This allows applications to preserve keys introduced by a newer Majik Key or other upstream library.
 
+## Runtime bytes vs serialized Base64
+
+The in-memory API and the JSON wire format intentionally use different representations:
+
+- A live `MajikContact` stores raw `Uint8Array` key bytes.
+- `MajikContactDataV2.keys`, `getPublicKey()`, `getPublicKeys()`, and `setPublicKey()` use `Uint8Array`.
+- V1/V2 JSON and contact-card key entries remain canonical Base64 strings.
+- `fromJSON()` validates and decodes serialized Base64 into fresh byte arrays. `toJSON()` and `toContactCard()` encode fresh Base64 strings.
+- Use `getPublicKeyBase64()`, `getPublicKeysBase64()`, and `setPublicKeyBase64()` only when a string representation is needed.
+
+The byte getters and setters use defensive copies. Mutating a returned or caller-supplied array does not mutate the contact's internal keys.
+
 ## 2. Update construction code
 
 ### Recommended V2 construction
@@ -54,10 +66,10 @@ const contact = new MajikContact({
   id: "alice",
   fingerprint: existingFingerprint,
   keys: [
-    { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBase64 },
-    { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBase64 },
-    { id: ContactKeyId.ED25519, publicKey: ed25519PublicKeyBase64 },
-    { id: ContactKeyId.ML_DSA_87, publicKey: mlDsa87PublicKeyBase64 },
+    { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBytes },
+    { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBytes },
+    { id: ContactKeyId.ED25519, publicKey: ed25519PublicKeyBytes },
+    { id: ContactKeyId.ML_DSA_87, publicKey: mlDsa87PublicKeyBytes },
   ],
   meta: {
     label: "Alice",
@@ -68,8 +80,8 @@ const sameContact = MajikContact.create({
   id: "alice",
   fingerprint: existingFingerprint,
   keys: [
-    { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBase64 },
-    { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBase64 },
+    { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBytes },
+    { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBytes },
   ],
 });
 ```
@@ -100,26 +112,27 @@ The old properties remain as deprecated accessors backed by the indexed key coll
 
 | Deprecated property | V2 replacement |
 | --- | --- |
-| `contact.publicKey.raw` | `contact.getPublicKeyBytes(ContactKeyId.X25519)` |
-| `contact.mlKey` | `contact.getPublicKey(ContactKeyId.ML_KEM_768)` |
-| `contact.edPublicKeyBase64` | `contact.getPublicKey(ContactKeyId.ED25519)` |
-| `contact.mlDsaPublicKeyBase64` | `contact.getPublicKey(ContactKeyId.ML_DSA_87)` |
+| `contact.publicKey.raw` | `contact.getPublicKey(ContactKeyId.X25519)` |
+| `contact.mlKey` | `contact.getPublicKeyBase64(ContactKeyId.ML_KEM_768)` |
+| `contact.edPublicKeyBase64` | `contact.getPublicKeyBase64(ContactKeyId.ED25519)` |
+| `contact.mlDsaPublicKeyBase64` | `contact.getPublicKeyBase64(ContactKeyId.ML_DSA_87)` |
 
 Example:
 
 ```ts
-const mlDsaKey = contact.getPublicKey(ContactKeyId.ML_DSA_87);
-const mlDsaBytes = contact.getPublicKeyBytes(ContactKeyId.ML_DSA_87);
+const mlDsaBytes = contact.getPublicKey(ContactKeyId.ML_DSA_87);
+const mlDsaKeyBase64 = contact.getPublicKeyBase64(ContactKeyId.ML_DSA_87);
 
 if (contact.hasPublicKey(ContactKeyId.X25519)) {
   const address = await contact.getAddress();
 }
 
-contact.setPublicKey(ContactKeyId.ML_DSA_65, mlDsa65PublicKeyBase64);
+contact.setPublicKey(ContactKeyId.ML_DSA_65, mlDsa65PublicKeyBytes);
+contact.setPublicKeyBase64(ContactKeyId.ML_DSA_65, mlDsa65PublicKeyBase64);
 contact.removePublicKey(ContactKeyId.ML_DSA_65);
 ```
 
-`getPublicKeys()` returns a sorted defensive copy. `getPublicKeyBytes()` returns a new byte array. The legacy `publicKey` accessor also returns a defensive `{ raw }` copy and throws if X25519 is not present. The legacy string accessors return an empty string when their corresponding identifier is absent.
+`getPublicKeys()` returns a sorted defensive copy containing `Uint8Array` values. `getPublicKeysBase64()` returns the serialized string representation. `getPublicKeyBytes()` remains a deprecated alias for `getPublicKey()`. The legacy `publicKey` accessor also returns a defensive `{ raw }` copy and throws if X25519 is not present. The legacy string accessors return an empty string when their corresponding identifier is absent.
 
 ## 4. Read old records and write V2
 

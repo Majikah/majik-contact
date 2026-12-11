@@ -125,16 +125,18 @@ export interface X25519RawKey {
  * ------------------------------- */
 
 /**
- * A public key stored on a contact and identified by a namespaced algorithm ID.
+ * A public key stored in a live contact instance and identified by a
+ * namespaced algorithm ID.
  *
- * `publicKey` contains Base64-encoded public-key bytes. Unknown future IDs are
- * intentionally representable so older Contact versions can preserve them.
+ * `publicKey` contains raw bytes. The contact owns a defensive copy and
+ * returns fresh copies from its getters. Unknown future IDs remain
+ * representable so older Contact versions can preserve them.
  */
 export interface ContactPublicKeyEntry {
   /** Known or future namespaced key identifier. */
   id: ContactKeyIdentifier;
-  /** Base64-encoded public-key bytes. */
-  publicKey: string;
+  /** Raw public-key bytes held by the in-memory Contact model. */
+  publicKey: Uint8Array;
 }
 
 /**
@@ -171,7 +173,7 @@ export interface MajikContactDataV2<
   id: string;
   /** Existing cryptographic identity fingerprint. */
   fingerprint: string;
-  /** Public-key entries indexed by their namespaced identifier. */
+  /** Raw-byte public-key entries indexed by their namespaced identifier. */
   keys: readonly ContactPublicKeyEntry[];
   /** Optional partial metadata. */
   meta?: Partial<TMeta>;

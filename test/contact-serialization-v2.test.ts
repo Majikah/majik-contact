@@ -8,6 +8,7 @@ import {
   normalizeMajikContactCard,
   normalizeSerializedMajikContact,
 } from "../src/serialization.js";
+import { base64ToUint8Array } from "../src/utils.js";
 import type {
   MajikContactCardV1,
   SerializedMajikContactV1,
@@ -136,10 +137,10 @@ describe("versioned contact serialization", () => {
 
       expect(contact.id).toBe(legacy.id);
       expect(contact.fingerprint).toBe(legacy.fingerprint);
-      expect(contact.getPublicKey("classic:x25519")).toBe("AQID");
-      expect(contact.getPublicKey("pq:ml-kem-768")).toBe("a2Vt");
-      expect(contact.getPublicKey("classic:ed25519")).toBe("ZWQ=");
-      expect(contact.getPublicKey("pq:ml-dsa-87")).toBe("bWxkc2E=");
+      expect(contact.getPublicKeyBase64("classic:x25519")).toBe("AQID");
+      expect(contact.getPublicKeyBase64("pq:ml-kem-768")).toBe("a2Vt");
+      expect(contact.getPublicKeyBase64("classic:ed25519")).toBe("ZWQ=");
+      expect(contact.getPublicKeyBase64("pq:ml-dsa-87")).toBe("bWxkc2E=");
       expect(contact.meta).toEqual(legacy.meta);
       expect(contact.isMajikahIdentityChecked()).toBe(true);
       expect(contact.isMajikahRegistered()).toBe(false);
@@ -162,7 +163,7 @@ describe("versioned contact serialization", () => {
 
       const contact = MajikContact.fromJSON(input);
 
-      expect(contact.getPublicKey("pq:future-signature-9")).toBe("ZnV0dXJl");
+      expect(contact.getPublicKeyBase64("pq:future-signature-9")).toBe("ZnV0dXJl");
       expect(contact.getPublicKeys().map(({ id }) => id)).toEqual([
         "classic:x25519",
         "pq:future-signature-9",
@@ -231,7 +232,7 @@ describe("versioned contact serialization", () => {
       const contact = new MajikContact({
         id: "pqc-only",
         fingerprint: "pqc-fingerprint",
-        keys: [{ id: "pq:ml-kem-768", publicKey: "a2Vt" }],
+        keys: [{ id: "pq:ml-kem-768", publicKey: base64ToUint8Array("a2Vt") }],
       });
 
       const serialized = await contact.toJSON();
@@ -239,7 +240,7 @@ describe("versioned contact serialization", () => {
         { id: "pq:ml-kem-768", publicKey: "a2Vt" },
       ]);
       expect(serialized.publicKeyBase64).toBe("");
-      expect(MajikContact.fromJSON(serialized).getPublicKey("pq:ml-kem-768")).toBe(
+      expect(MajikContact.fromJSON(serialized).getPublicKeyBase64("pq:ml-kem-768")).toBe(
         "a2Vt",
       );
     });
@@ -251,7 +252,10 @@ describe("versioned contact serialization", () => {
       serialized.keys[0]!.publicKey = "BAUG";
       serialized.meta!.label = "Changed";
 
-      expect(contact.getPublicKeys()[0]!.publicKey).not.toBe("BAUG");
+      const expectedKeys = contact.getPublicKeysBase64();
+      const runtimeKeys = contact.getPublicKeys();
+      runtimeKeys[0]!.publicKey.fill(0);
+      expect(contact.getPublicKeysBase64()).toEqual(expectedKeys);
       expect(contact.meta.label).toBe("Alice");
     });
   });
@@ -322,7 +326,7 @@ describe("versioned contact cards", () => {
     const contact = new MajikContact({
       id: "pqc-only-card",
       fingerprint: "pqc-only-fingerprint",
-      keys: [{ id: "pq:ml-kem-768", publicKey: "a2Vt" }],
+      keys: [{ id: "pq:ml-kem-768", publicKey: base64ToUint8Array("a2Vt") }],
     });
 
     const card = await contact.toContactCard();
