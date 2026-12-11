@@ -3,15 +3,19 @@ import { describe, expect, it } from "vitest";
 import { MajikContact } from "../src/contacts/majik-contact";
 import { ContactKeyId } from "../src/key-id";
 import { MajikContactError } from "../src/errors";
-import type { ContactPublicKeyEntry, MajikContactDataV2 } from "../src/types";
+import type { MajikContactDataV2 } from "../src/types";
+import { base64ToUint8Array } from "../src/utils";
 
 function createContact(
-  keys: readonly ContactPublicKeyEntry[] = [],
+  encodedKeys: readonly { id: string; publicKey: string }[] = [],
 ): MajikContact {
   const data: MajikContactDataV2 = {
     id: "contact-001",
     fingerprint: "fingerprint-001",
-    keys,
+    keys: encodedKeys.map(({ id, publicKey }) => ({
+      id,
+      publicKey: base64ToUint8Array(publicKey),
+    })),
     meta: { label: "Alice" },
   };
   return new MajikContact(data);
@@ -46,7 +50,6 @@ describe("algorithm-indexed contact public keys", () => {
       "pq:slh-dsa-shake-192s",
       "pq:slh-dsa-shake-192f",
       "pq:slh-dsa-shake-256s",
-      "pq:slh-dsa-shake-256f",
       "pq:falcon-512",
       "pq:falcon-1024",
       "pq:fn-dsa-512",
@@ -59,22 +62,25 @@ describe("algorithm-indexed contact public keys", () => {
     expect(Object.isFrozen(ContactKeyId)).toBe(true);
   });
 
-  it("constructs contacts from the object-based indexed data model", () => {
+  it("constructs contacts from raw-byte indexed data", () => {
     const contact = MajikContact.create({
       id: "contact-002",
       fingerprint: "fingerprint-002",
       keys: [
-        { id: ContactKeyId.ED25519, publicKey: "ZWQ=" },
-        { id: "pq:future-signature-1", publicKey: "ZnV0dXJl" },
+        { id: ContactKeyId.ED25519, publicKey: Uint8Array.from([101, 100]) },
+        { id: "pq:future-signature-1", publicKey: Uint8Array.from([102, 117, 116, 117, 114, 101]) },
       ],
     });
 
     expect(contact.id).toBe("contact-002");
-    expect(contact.getPublicKey(ContactKeyId.ED25519)).toBe("ZWQ=");
+    expect(contact.getPublicKey(ContactKeyId.ED25519)).toEqual(
+      Uint8Array.from([101, 100]),
+    );
+    expect(contact.getPublicKeyBase64(ContactKeyId.ED25519)).toBe("ZWQ=");
     expect(contact.hasPublicKey("pq:future-signature-1")).toBe(true);
   });
 
-  it("maps legacy fixed fields into the canonical indexed collection", () => {
+  it("maps legacy fixed fields into the byte-native indexed collection", () => {
     const backing = Uint8Array.from([0xff, 1, 2, 3, 0xee]);
     const view = backing.subarray(1, 4);
     const contact = new MajikContact({
@@ -86,10 +92,23 @@ describe("algorithm-indexed contact public keys", () => {
       mlDsaPublicKeyBase64: "bWxkc2E=",
     });
 
-    expect(contact.getPublicKey(ContactKeyId.X25519)).toBe("AQID");
-    expect(contact.getPublicKey(ContactKeyId.ML_KEM_768)).toBe("a2Vt");
-    expect(contact.getPublicKey(ContactKeyId.ED25519)).toBe("ZWQ=");
-    expect(contact.getPublicKey(ContactKeyId.ML_DSA_87)).toBe("bWxkc2E=");
+    expect(contact.getPublicKey(ContactKeyId.X25519)).toEqual(
+      Uint8Array.from([1, 2, 3]),
+    );
+    expect(contact.getPublicKey(ContactKeyId.ML_KEM_768)).toEqual(
+      Uint8Array.from([107, 101, 109]),
+    );
+    expect(contact.getPublicKey(ContactKeyId.ED25519)).toEqual(
+      Uint8Array.from([101, 100]),
+    );
+    expect(contact.getPublicKey(ContactKeyId.ML_DSA_87)).toEqual(
+      Uint8Array.from([109, 108, 100, 115, 97]),
+    );
+
+    expect(contact.getPublicKeyBase64(ContactKeyId.X25519)).toBe("AQID");
+    expect(contact.getPublicKeyBase64(ContactKeyId.ML_KEM_768)).toBe("a2Vt");
+    expect(contact.getPublicKeyBase64(ContactKeyId.ED25519)).toBe("ZWQ=");
+    expect(contact.getPublicKeyBase64(ContactKeyId.ML_DSA_87)).toBe("bWxkc2E=");
 
     expect(contact.publicKey.raw).toEqual(Uint8Array.from([1, 2, 3]));
     expect(contact.mlKey).toBe("a2Vt");
@@ -98,12 +117,12 @@ describe("algorithm-indexed contact public keys", () => {
 
     // The contact owns a copy and does not include bytes outside the view.
     backing[1] = 99;
-    expect(contact.getPublicKeyBytes(ContactKeyId.X25519)).toEqual(
+    expect(contact.getPublicKey(ContactKeyId.X25519)).toEqual(
       Uint8Array.from([1, 2, 3]),
     );
   });
 
-  it("returns keys in deterministic identifier order", () => {
+  it("returns raw-byte keys in deterministic identifier order", () => {
     const contact = createContact([
       { id: "web3:btc", publicKey: "YnRj" },
       { id: "pq:ml-dsa-87", publicKey: "bWxkc2E=" },
@@ -117,6 +136,7 @@ describe("algorithm-indexed contact public keys", () => {
       "pq:ml-dsa-87",
       "web3:btc",
     ]);
+    expect(contact.getPublicKeys()[0]!.publicKey).toBeInstanceOf(Uint8Array);
   });
 
   it("preserves unknown, well-formed namespaced identifiers", () => {
@@ -124,23 +144,28 @@ describe("algorithm-indexed contact public keys", () => {
       { id: "pq:future-signature-42", publicKey: "ZnV0dXJl" },
     ]);
 
-    expect(contact.getPublicKey("pq:future-signature-42")).toBe("ZnV0dXJl");
+    expect(contact.getPublicKey("pq:future-signature-42")).toEqual(
+      Uint8Array.from([102, 117, 116, 117, 114, 101]),
+    );
+    expect(contact.getPublicKeyBase64("pq:future-signature-42")).toBe("ZnV0dXJl");
     expect(contact.hasPublicKey("pq:future-signature-42")).toBe(true);
   });
 
-  it("supports get, has, upsert, and remove operations", () => {
+  it("supports raw-byte get, has, upsert, and remove operations", () => {
     const contact = createContact();
+    const firstValue = base64ToUint8Array("bWw0NA==");
 
     expect(contact.getPublicKey("pq:ml-dsa-44")).toBeUndefined();
     expect(contact.hasPublicKey("pq:ml-dsa-44")).toBe(false);
 
-    expect(contact.setPublicKey("pq:ml-dsa-44", "bWw0NA==")).toBe(contact);
+    expect(contact.setPublicKey("pq:ml-dsa-44", firstValue)).toBe(contact);
+    firstValue[0] = 0;
     expect(contact.hasPublicKey("pq:ml-dsa-44")).toBe(true);
-    expect(contact.getPublicKey("pq:ml-dsa-44")).toBe("bWw0NA==");
+    expect(contact.getPublicKeyBase64("pq:ml-dsa-44")).toBe("bWw0NA==");
 
     // Setting an existing identifier replaces the value, not the entry.
-    contact.setPublicKey("pq:ml-dsa-44", "bmV3");
-    expect(contact.getPublicKey("pq:ml-dsa-44")).toBe("bmV3");
+    contact.setPublicKey("pq:ml-dsa-44", base64ToUint8Array("bmV3"));
+    expect(contact.getPublicKeyBase64("pq:ml-dsa-44")).toBe("bmV3");
     expect(contact.getPublicKeys()).toHaveLength(1);
 
     expect(contact.removePublicKey("pq:ml-dsa-44")).toBe(true);
@@ -148,23 +173,29 @@ describe("algorithm-indexed contact public keys", () => {
     expect(contact.hasPublicKey("pq:ml-dsa-44")).toBe(false);
   });
 
-  it("returns defensive copies of key entries and decoded byte arrays", () => {
+  it("returns defensive copies from both byte getters and Base64 export helpers", () => {
     const contact = createContact([
       { id: "classic:x25519", publicKey: "AQID" },
     ]);
 
     const entries = contact.getPublicKeys();
-    entries[0]!.publicKey = "BAUG";
-    entries.push({ id: "web3:btc", publicKey: "YnRj" });
+    entries[0]!.publicKey[0] = 4;
+    entries.push({
+      id: "web3:btc",
+      publicKey: Uint8Array.from([98, 116, 99]),
+    });
 
-    expect(contact.getPublicKeys()).toEqual([
+    expect(contact.getPublicKeysBase64()).toEqual([
       { id: "classic:x25519", publicKey: "AQID" },
     ]);
 
-    const bytes = contact.getPublicKeyBytes("classic:x25519");
+    const bytes = contact.getPublicKey("classic:x25519");
     expect(bytes).toEqual(Uint8Array.from([1, 2, 3]));
     bytes![0] = 255;
 
+    expect(contact.getPublicKey("classic:x25519")).toEqual(
+      Uint8Array.from([1, 2, 3]),
+    );
     expect(contact.getPublicKeyBytes("classic:x25519")).toEqual(
       Uint8Array.from([1, 2, 3]),
     );
@@ -180,28 +211,41 @@ describe("algorithm-indexed contact public keys", () => {
     ).toThrow(MajikContactError);
   });
 
-  it("rejects malformed identifiers, empty keys, and non-canonical Base64", () => {
+  it("rejects invalid identifiers, empty byte arrays, and invalid Base64 boundaries", () => {
     expect(() =>
       createContact([{ id: "not-namespaced", publicKey: "a2V5" }]),
     ).toThrow("namespaced");
 
     expect(() =>
-      createContact([{ id: "pq:empty-key", publicKey: "" }]),
-    ).toThrow("non-empty");
-
-    expect(() =>
-      createContact([{ id: "pq:invalid-base64", publicKey: "not base64!" }]),
-    ).toThrow("canonical Base64");
+      new MajikContact({
+        id: "empty-key",
+        fingerprint: "empty-key-fingerprint",
+        keys: [{ id: "pq:empty-key", publicKey: new Uint8Array() }],
+      }),
+    ).toThrow("non-empty Uint8Array");
 
     const contact = createContact();
-    expect(() => contact.setPublicKey("not-namespaced", "a2V5")).toThrow(
-      "namespaced",
-    );
-    expect(() => contact.setPublicKey("pq:empty-key", "")).toThrow(
-      "non-empty",
-    );
     expect(() =>
-      contact.setPublicKey("pq:invalid-base64", "not base64!"),
+      contact.setPublicKey("not-namespaced", Uint8Array.from([1])),
+    ).toThrow("namespaced");
+    expect(() =>
+      contact.setPublicKey("pq:empty-key", new Uint8Array()),
+    ).toThrow("non-empty Uint8Array");
+    expect(() =>
+      contact.setPublicKey("pq:wrong-type", "a2V5" as unknown as Uint8Array),
+    ).toThrow("Uint8Array");
+    expect(() =>
+      contact.setPublicKeyBase64("pq:invalid-base64", "not base64!"),
+    ).toThrow("canonical Base64");
+
+    expect(() =>
+      new MajikContact({
+        id: "legacy-invalid-key",
+        fingerprint: "legacy-invalid-fingerprint",
+        publicKey: { raw: Uint8Array.from([1, 2, 3]) },
+        mlKey: "a2Vt",
+        edPublicKeyBase64: "not-base64",
+      }),
     ).toThrow("canonical Base64");
   });
 
@@ -209,10 +253,10 @@ describe("algorithm-indexed contact public keys", () => {
     const contact = new MajikContact({
       id: "stable-id",
       fingerprint: "stable-fingerprint",
-      keys: [{ id: "classic:x25519", publicKey: "eDI1NTE5" }],
+      keys: [{ id: "classic:x25519", publicKey: base64ToUint8Array("eDI1NTE5") }],
     });
 
-    contact.setPublicKey("classic:x25519", "bmV3");
+    contact.setPublicKey("classic:x25519", base64ToUint8Array("bmV3"));
     contact.removePublicKey("classic:x25519");
 
     expect(contact.id).toBe("stable-id");
@@ -221,7 +265,7 @@ describe("algorithm-indexed contact public keys", () => {
   });
 
   describe("structural Signature V2 signer adapter", () => {
-    it("projects only caller-selected signing keys and preserves the structural type", () => {
+    it("projects only caller-selected signing keys as Base64 and preserves the structural type", () => {
       const contact = createContact([
         { id: ContactKeyId.X25519, publicKey: "eDI1NTE5" },
         { id: ContactKeyId.ML_KEM_768, publicKey: "a2Vt" },
@@ -269,18 +313,11 @@ describe("algorithm-indexed contact public keys", () => {
       });
     });
 
-    it("rejects empty, duplicate, absent, and malformed selected signer keys", () => {
-      // The legacy adapter intentionally preserves historical optional
-      // string fields, including malformed Base64. The signer projection must
-      // reject such a value before exposing it to Signature verification.
-      const contact = new MajikContact({
-        id: "legacy-contact",
-        fingerprint: "legacy-fingerprint",
-        publicKey: { raw: Uint8Array.from([1, 2, 3]) },
-        mlKey: "a2Vt",
-        edPublicKeyBase64: "ZWQ=",
-        mlDsaPublicKeyBase64: "not-base64",
-      });
+    it("rejects empty, duplicate, and absent selected signer keys", () => {
+      const contact = createContact([
+        { id: ContactKeyId.ED25519, publicKey: "ZWQ=" },
+        { id: ContactKeyId.ML_DSA_87, publicKey: "bWxkc2E=" },
+      ]);
 
       expect(() => contact.toExpectedSignerV2([])).toThrow(
         "At least one expected-signer algorithm",
@@ -291,9 +328,6 @@ describe("algorithm-indexed contact public keys", () => {
           ContactKeyId.ED25519,
         ]),
       ).toThrow("Duplicate expected-signer");
-      expect(() =>
-        contact.toExpectedSignerV2([ContactKeyId.ML_DSA_87]),
-      ).toThrow("canonical Base64");
       expect(() =>
         contact.toExpectedSignerV2(["pq:future-signature-404"]),
       ).toThrow("does not contain");
