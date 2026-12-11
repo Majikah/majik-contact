@@ -1,8 +1,8 @@
 # Changelog
 
-All notable changes to Majik Contact are documented here.
+All notable changes to Majik Contact are documented here. Version 1.0.0 is the first stable major release of the package and establishes the algorithm-indexed V2 contact model as the stable API and serialization contract.
 
-## [0.3.0] - 2026-12-12
+## [1.0.0] - 2026-12-12
 
 ### Added
 
@@ -28,4 +28,4 @@ All notable changes to Majik Contact are documented here.
 - Applications consuming serialized contacts should recognize `schemaVersion: 2` and read the canonical `keys` array; the fixed-field aliases are transitional compatibility fields.
 - See [MIGRATION_GUIDE.md](./MIGRATION_GUIDE.md) for V1-to-V2 examples and rollout guidance.
 
-> Release note: this is a pre-1.0 minor release. The published artifact is produced when the `v0.3.0` tag triggers the repository's CI-gated npm publish workflow.
+> Release note: this is Majik Contact's first stable major release. The published artifact is produced when the `v1.0.0` tag triggers the repository's CI-gated npm publish workflow.
