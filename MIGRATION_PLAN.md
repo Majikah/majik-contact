@@ -1,6 +1,6 @@
 # Crypto-Agile Contact Migration Roadmap
 
-> **Status:** Phase 1 contract finalized; implementation pending  
+> **Status:** Phase 2 implementation complete; CI validation pending  
 > **Last updated:** 2026-12-11  
 > **Source of truth:** This document tracks the complete migration of Majik Contact to an algorithm-indexed, versioned contact model. Update it in every follow-up PR; do not let the checklist drift from the implementation.
 
@@ -262,13 +262,20 @@ Status legend: `[ ]` pending · `[x]` completed · `[~]` in progress · `[-]` in
 
 ### Phase 2 — Local identifiers and key collection
 
-- [ ] Add the local frozen `ContactKeyId` object and associated type.
-- [ ] Add an open identifier type/validation path so future unknown namespaced identifiers can be retained.
-- [ ] Add the canonical algorithm-indexed Base64 public-key collection to the contact model.
-- [ ] Add safe APIs to retrieve one key, list keys, retrieve decoded bytes, test for a key, set/replace a key, and remove a key.
-- [ ] Implement deterministic ordering, duplicate rejection on parse, and upsert behavior for `setPublicKey`.
-- [ ] Ensure callers cannot mutate the internal key-entry collection or byte buffers returned by helpers.
-- [ ] Map the four existing fixed keys into their canonical identifiers while retaining legacy constructor/factory compatibility.
+- [x] Add the local frozen `ContactKeyId` object and associated value-union type, mirroring the full current Majik Key namespace.
+- [x] Add an open, namespaced identifier validation path so future unknown IDs can be represented.
+- [x] Add the canonical algorithm-indexed Base64 public-key collection as the contact's single source of truth.
+- [x] Add APIs to retrieve one key, list keys, retrieve decoded bytes, test for a key, set/replace a key, and remove a key.
+- [x] Implement deterministic identifier ordering, duplicate-ID rejection during indexed construction, and upsert behavior for `setPublicKey`.
+- [x] Ensure callers cannot mutate the internal key-entry collection or decoded byte arrays returned by helpers.
+- [x] Map the four existing fixed keys into their canonical identifiers while retaining the legacy constructor and positional factory.
+
+Implementation details:
+- The new object-based `MajikContact.create(data)` factory and constructor accept `MajikContactDataV2`.
+- V2 data and the new key-management APIs require non-empty canonical Base64 key strings; the legacy constructor path preserves historical flat-field values for compatibility.
+- The legacy X25519 getter returns a defensive `{ raw: Uint8Array }` copy. Legacy ML-KEM, Ed25519, and ML-DSA getters read directly from the indexed collection.
+- X25519 raw input is copied using the provided view's byte offset and length; a type-only CryptoKey marker and empty raw buffer are rejected because they cannot be serialized as portable public-key bytes.
+- Removing X25519 leaves the contact's identity ID and fingerprint unchanged; address/card operations report the missing X25519 key rather than substituting another algorithm.
 
 ### Phase 3 — V2 schema, parser, and migration
 
@@ -361,4 +368,4 @@ For every implementation PR:
 
 ---
 
-**Current progress:** Phase 0 architecture baseline and Phase 1 contract decisions are recorded. Phase 1 is complete. Phase 2 (local identifiers and the canonical indexed key collection) is the next implementation milestone. No runtime migration has been started by this documentation-only change.
+**Current progress:** Phase 0 and Phase 1 are complete. Phase 2 implementation and focused tests are included in PR #3; final status is subject to CI validation. Phase 3 (versioned V2 schema, parser, and V1 migration) is next.
