@@ -8,6 +8,14 @@ import {
   SerializedMajikContactV2,
 } from "./types.js";
 import { arrayToBase64, base64ToArrayBuffer } from "./utils.js";
+import { SECURITY_LIMITS } from "./security-limits.js";
+import {
+  assertBoundedIdentityString,
+  cloneContactMetadata,
+  estimateBase64DecodedBytes,
+  isDenseDataArray,
+  isPlainDataRecord,
+} from "./security.js";
 
 const CONTACT_KEY_ID_PATTERN =
   /^[a-z][a-z0-9-]{0,31}:[a-z0-9][a-z0-9._-]{0,95}$/;
@@ -27,7 +35,7 @@ const LEGACY_CARD_ALIASES = [
 ] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
+  return isPlainDataRecord(value);
 }
 
 function isContactKeyId(value: unknown): value is string {
@@ -39,11 +47,22 @@ function isContactKeyId(value: unknown): value is string {
 }
 
 function isCanonicalBase64(value: unknown): value is string {
-  if (typeof value !== "string" || value.length === 0) return false;
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value.length > 4 * Math.ceil(SECURITY_LIMITS.maxPublicKeyBytes / 3) ||
+    estimateBase64DecodedBytes(value) > SECURITY_LIMITS.maxPublicKeyBytes
+  ) {
+    return false;
+  }
 
   try {
     const bytes = new Uint8Array(base64ToArrayBuffer(value));
-    return bytes.byteLength > 0 && arrayToBase64(bytes) === value;
+    return (
+      bytes.byteLength > 0 &&
+      bytes.byteLength <= SECURITY_LIMITS.maxPublicKeyBytes &&
+      arrayToBase64(bytes) === value
+    );
   } catch {
     return false;
   }
@@ -60,12 +79,18 @@ function normalizeEntries(
   value: unknown,
   context: string,
 ): SerializedContactPublicKeyEntry[] {
-  if (!Array.isArray(value)) {
-    throw new MajikContactError(`${context} keys must be an array`);
+  if (!isDenseDataArray(value)) {
+    throw new MajikContactError(`${context} keys must be a dense array of plain entries`);
+  }
+  if (value.length > SECURITY_LIMITS.maxPublicKeysPerContact) {
+    throw new MajikContactError(
+      `${context} exceeds the maximum of ${SECURITY_LIMITS.maxPublicKeysPerContact} public keys`,
+    );
   }
 
   const seen = new Set<string>();
   const entries: SerializedContactPublicKeyEntry[] = [];
+  let totalBytes = 0;
 
   for (let index = 0; index < value.length; index += 1) {
     const entry = value[index];
@@ -89,7 +114,13 @@ function normalizeEntries(
 
     if (!isCanonicalBase64(entry.publicKey)) {
       throw new MajikContactError(
-        `${context} public key for ${entry.id} must be non-empty canonical Base64`,
+        `${context} public key for ${entry.id} must be non-empty canonical Base64 within the per-key size limit`,
+      );
+    }
+    totalBytes += estimateBase64DecodedBytes(entry.publicKey);
+    if (totalBytes > SECURITY_LIMITS.maxTotalPublicKeyBytes) {
+      throw new MajikContactError(
+        `${context} exceeds the aggregate public-key byte limit`,
       );
     }
 
@@ -104,29 +135,29 @@ function assertIdentityFields(
   value: Record<string, unknown>,
   context: string,
 ): void {
-  if (typeof value.id !== "string" || value.id.length === 0) {
-    throw new MajikContactError(`${context} ID must be a non-empty string`);
-  }
-  if (
-    typeof value.fingerprint !== "string" ||
-    value.fingerprint.length === 0
-  ) {
-    throw new MajikContactError(
-      `${context} fingerprint must be a non-empty string`,
-    );
-  }
+  assertBoundedIdentityString(
+    value.id,
+    `${context} ID`,
+    SECURITY_LIMITS.maxContactIdLength,
+  );
+  assertBoundedIdentityString(
+    value.fingerprint,
+    `${context} fingerprint`,
+    SECURITY_LIMITS.maxFingerprintLength,
+  );
 }
 
-function assertMetadataAndRegistration(
-  value: Record<string, unknown>,
+function normalizeMetadata(
+  value: unknown,
   context: string,
-): void {
-  if (
-    value.meta !== undefined &&
-    (!isRecord(value.meta) || Array.isArray(value.meta))
-  ) {
-    throw new MajikContactError(`${context} metadata must be an object`);
-  }
+): Record<string, unknown> | undefined {
+  return cloneContactMetadata<Record<string, unknown>>(
+    value,
+    `${context} metadata`,
+  );
+}
+
+function assertRegistration(value: Record<string, unknown>, context: string): void {
   if (
     value.majikah_registered !== undefined &&
     typeof value.majikah_registered !== "boolean"
@@ -143,9 +174,12 @@ function getAliasValue(
   context: string,
 ): string {
   const alias = value[field];
-  if (typeof alias !== "string") {
+  if (
+    typeof alias !== "string" ||
+    alias.length > 4 * Math.ceil(SECURITY_LIMITS.maxPublicKeyBytes / 3)
+  ) {
     throw new MajikContactError(
-      `${context} compatibility alias ${field} must be a string`,
+      `${context} compatibility alias ${field} must be a bounded string`,
     );
   }
   return alias;
@@ -225,7 +259,8 @@ export function migrateMajikContactV1ToV2<
 
   const legacy = serialized as unknown as Record<string, unknown>;
   assertIdentityFields(legacy, "V1 contact");
-  assertMetadataAndRegistration(legacy, "V1 contact");
+  const meta = normalizeMetadata(legacy.meta, "V1 contact");
+  assertRegistration(legacy, "V1 contact");
 
   const keys = buildLegacyEntries(
     legacy,
@@ -239,9 +274,7 @@ export function migrateMajikContactV1ToV2<
     id: legacy.id as string,
     fingerprint: legacy.fingerprint as string,
     keys,
-    ...(legacy.meta !== undefined
-      ? { meta: { ...(legacy.meta as TMeta) } }
-      : {}),
+    ...(meta !== undefined ? { meta: meta as TMeta } : {}),
     ...(legacy.majikah_registered !== undefined
       ? { majikah_registered: legacy.majikah_registered as boolean }
       : {}),
@@ -268,7 +301,7 @@ export function normalizeSerializedMajikContact<
     | SerializedMajikContactV2<TMeta>,
 ): SerializedMajikContactV2<TMeta> {
   if (!isRecord(serialized)) {
-    throw new MajikContactError("Serialized contact must be an object");
+    throw new MajikContactError("Serialized contact must be a plain data object");
   }
 
   if ((serialized as unknown as Record<string, unknown>).schemaVersion === undefined) {
@@ -286,7 +319,8 @@ export function normalizeSerializedMajikContact<
   const v2 = serialized as SerializedMajikContactV2<TMeta>;
   const v2Record = v2 as unknown as Record<string, unknown>;
   assertIdentityFields(v2Record, "V2 contact");
-  assertMetadataAndRegistration(v2Record, "V2 contact");
+  const meta = normalizeMetadata(v2Record.meta, "V2 contact");
+  assertRegistration(v2Record, "V2 contact");
 
   const keys = normalizeEntries(v2Record.keys, "V2 contact");
   assertAliasesMatchKeys(keys, v2Record, LEGACY_KEY_ALIASES, "V2 contact");
@@ -296,7 +330,7 @@ export function normalizeSerializedMajikContact<
     id: v2.id,
     fingerprint: v2.fingerprint,
     keys,
-    ...(v2.meta !== undefined ? { meta: { ...v2.meta } } : {}),
+    ...(meta !== undefined ? { meta: meta as TMeta } : {}),
     ...(v2.majikah_registered !== undefined
       ? { majikah_registered: v2.majikah_registered }
       : {}),
@@ -325,16 +359,21 @@ export function migrateMajikContactCardV1ToV2(
       "V1 card migration requires an unversioned contact card",
     );
   }
-  if (typeof card.id !== "string" || card.id.length === 0) {
-    throw new MajikContactError("V1 contact card ID must be a non-empty string");
-  }
-  if (typeof card.fingerprint !== "string" || card.fingerprint.length === 0) {
-    throw new MajikContactError(
-      "V1 contact card fingerprint must be a non-empty string",
-    );
-  }
-  if (typeof card.label !== "string") {
-    throw new MajikContactError("V1 contact card label must be a string");
+  assertBoundedIdentityString(
+    card.id,
+    "V1 contact card ID",
+    SECURITY_LIMITS.maxContactIdLength,
+  );
+  assertBoundedIdentityString(
+    card.fingerprint,
+    "V1 contact card fingerprint",
+    SECURITY_LIMITS.maxFingerprintLength,
+  );
+  if (
+    typeof card.label !== "string" ||
+    card.label.length > SECURITY_LIMITS.maxMetadataStringLength
+  ) {
+    throw new MajikContactError("V1 contact card label must be a bounded string");
   }
 
   const legacy = card as unknown as Record<string, unknown>;
@@ -378,16 +417,21 @@ export function normalizeMajikContactCard(
       `Unsupported MajikContactCard schemaVersion: ${String((card as unknown as Record<string, unknown>).schemaVersion)}`,
     );
   }
-  if (typeof card.id !== "string" || card.id.length === 0) {
-    throw new MajikContactError("V2 contact card ID must be a non-empty string");
-  }
-  if (typeof card.fingerprint !== "string" || card.fingerprint.length === 0) {
-    throw new MajikContactError(
-      "V2 contact card fingerprint must be a non-empty string",
-    );
-  }
-  if (typeof card.label !== "string") {
-    throw new MajikContactError("V2 contact card label must be a string");
+  assertBoundedIdentityString(
+    card.id,
+    "V2 contact card ID",
+    SECURITY_LIMITS.maxContactIdLength,
+  );
+  assertBoundedIdentityString(
+    card.fingerprint,
+    "V2 contact card fingerprint",
+    SECURITY_LIMITS.maxFingerprintLength,
+  );
+  if (
+    typeof card.label !== "string" ||
+    card.label.length > SECURITY_LIMITS.maxMetadataStringLength
+  ) {
+    throw new MajikContactError("V2 contact card label must be a bounded string");
   }
 
   const v2 = card as MajikContactCardV2;

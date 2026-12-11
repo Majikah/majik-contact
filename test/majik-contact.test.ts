@@ -2914,7 +2914,7 @@ describe("MajikContactGroup", () => {
       expect(first.meta.updatedAt).toBe("2026-02-01T00:01:00.000Z");
     });
 
-    it("mutates progressively before a later invalid argument throws", () => {
+    it("does not mutate when a later invalid argument throws", () => {
       const first = createGroup("first", "First", {}, [contactA.id]);
 
       const second = createGroup("second", "Second", {}, [contactB.id]);
@@ -2924,7 +2924,7 @@ describe("MajikContactGroup", () => {
         /Argument at index 1 is not a MajikContactGroup instance/,
       );
 
-      expect(first.listMemberIds()).toEqual([contactA.id, contactB.id]);
+      expect(first.listMemberIds()).toEqual([contactA.id]);
     });
 
     it("can merge a group with itself", () => {
@@ -3032,7 +3032,7 @@ describe("MajikContactGroup", () => {
       expect(first.meta.updatedAt).toBe("2026-02-01T00:01:00.000Z");
     });
 
-    it("mutates progressively before a later invalid argument throws", () => {
+    it("does not mutate when a later invalid argument throws", () => {
       const first = createGroup("first", "First", {}, [
         contactA.id,
         contactB.id,
@@ -3045,7 +3045,7 @@ describe("MajikContactGroup", () => {
         /Argument at index 1 is not a MajikContactGroup instance/,
       );
 
-      expect(first.listMemberIds()).toEqual([contactB.id]);
+      expect(first.listMemberIds()).toEqual([contactA.id, contactB.id]);
     });
 
     it("can intersect a group with itself", () => {

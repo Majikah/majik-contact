@@ -4,18 +4,33 @@
 
 import { SYSTEM_GROUP_IDS, SystemGroupId } from "./constants.js";
 import { MajikContactGroupError } from "./errors.js";
+import { SECURITY_LIMITS } from "./security-limits.js";
 
-// utils/utilities.ts
-export function arrayToBase64(data: Uint8Array): string {
+const BASE64_CHUNK_SIZE = 0x8000;
+const SAFE_IMAGE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+  "image/bmp",
+]);
+const MAX_PHOTO_BASE64_LENGTH =
+  4 * Math.ceil(SECURITY_LIMITS.maxGroupPhotoBytes / 3);
+
+/** Encodes byte input in bounded chunks to avoid argument and string-growth spikes. */
+function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
-  const bytes = data;
-  const len = bytes.byteLength;
-
-  for (let i = 0; i < len; i++) {
-    binary += String.fromCharCode(bytes[i]);
+  for (let offset = 0; offset < bytes.byteLength; offset += BASE64_CHUNK_SIZE) {
+    binary += String.fromCharCode(
+      ...bytes.subarray(offset, Math.min(offset + BASE64_CHUNK_SIZE, bytes.byteLength)),
+    );
   }
-
   return btoa(binary);
+}
+
+export function arrayToBase64(data: Uint8Array): string {
+  return bytesToBase64(data);
 }
 
 export function base64ToUint8Array(base64: string): Uint8Array {
@@ -23,13 +38,7 @@ export function base64ToUint8Array(base64: string): Uint8Array {
 }
 
 export function arrayBufferToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  const chunkSize = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-  }
-  return btoa(binary);
+  return bytesToBase64(new Uint8Array(buffer));
 }
 
 export function base64ToArrayBuffer(base64: string): ArrayBuffer {
@@ -70,15 +79,76 @@ export function concatUint8Arrays(a: Uint8Array, b: Uint8Array): Uint8Array {
   return out;
 }
 
+function assertSafeImageMimeType(value: string): string {
+  const mime = value.toLowerCase();
+  if (!SAFE_IMAGE_MIME_TYPES.has(mime)) {
+    throw new MajikContactGroupError(
+      "Photo MIME type must be a supported raster image type",
+    );
+  }
+  return mime;
+}
+
+function decodePhotoBase64(value: string): Uint8Array {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value.length > MAX_PHOTO_BASE64_LENGTH ||
+    !/^[A-Za-z0-9+/_-]*={0,2}$/.test(value)
+  ) {
+    throw new MajikContactGroupError(
+      "Photo Base64 is malformed or exceeds the photo-size limit",
+    );
+  }
+
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const unpadded = normalized.replace(/=+$/, "");
+  const padded = unpadded + "=".repeat((4 - (unpadded.length % 4)) % 4);
+
+  let bytes: Uint8Array;
+  try {
+    bytes = base64ToUint8Array(padded);
+  } catch (error) {
+    throw new MajikContactGroupError("Photo Base64 is invalid", error);
+  }
+
+  if (
+    bytes.byteLength === 0 ||
+    bytes.byteLength > SECURITY_LIMITS.maxGroupPhotoBytes ||
+    bytesToBase64(bytes) !== padded
+  ) {
+    throw new MajikContactGroupError(
+      "Photo is empty, non-canonical, or exceeds the photo-size limit",
+    );
+  }
+  return bytes;
+}
+
 /**
- * Accepts any photo input format and always returns a base64 data-URL string.
+ * Validates a serialized raster-image data URL and enforces the photo byte cap.
+ * SVG is deliberately excluded because it is an active document format.
+ */
+export function validatePhotoDataUrl(value: unknown): asserts value is string {
+  if (typeof value !== "string" || value.length > MAX_PHOTO_BASE64_LENGTH + 64) {
+    throw new MajikContactGroupError("Photo data URL is invalid or too large");
+  }
+  const match = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/_=-]+)$/i.exec(value);
+  if (!match) {
+    throw new MajikContactGroupError(
+      "Invalid photo data URL. Expected a supported raster image with Base64 data",
+    );
+  }
+  assertSafeImageMimeType(match[1]);
+  decodePhotoBase64(match[2]);
+}
+
+/**
+ * Normalizes local photo bytes to a bounded raster-image data URL.
  *
- * Supported inputs:
- *  - Already a base64 data-URL  → returned as-is
- *  - Raw base64 string (no prefix) → prefixed with a generic data-URL header
- *  - HTTP/HTTPS URL              → fetched and converted to base64
- *  - Blob / File                 → read via FileReader
- *  - ArrayBuffer / Uint8Array    → converted directly
+ * Remote URLs are intentionally not fetched here. Fetching untrusted URLs in a
+ * library can expose server-side consumers to SSRF, redirect abuse, and DNS
+ * rebinding. Applications should fetch through their own egress policy and
+ * pass the resulting Blob or bytes.
  */
 export async function normalizePhotoToBase64(input: unknown): Promise<string> {
   if (input === null || input === undefined) {
@@ -87,111 +157,79 @@ export async function normalizePhotoToBase64(input: unknown): Promise<string> {
     );
   }
 
-  // Already a data-URL
-  if (typeof input === "string" && input.startsWith("data:")) {
-    assertValidDataUrl(input);
-    return input;
-  }
-
-  // HTTP/HTTPS URL — fetch and convert
   if (typeof input === "string" && /^https?:\/\//i.test(input)) {
-    try {
-      const response = await fetch(input);
-      if (!response.ok) {
-        throw new MajikContactGroupError(
-          `Failed to fetch photo from URL: HTTP ${response.status}`,
-        );
-      }
-      const blob = await response.blob();
-      return blobToBase64DataUrl(blob);
-    } catch (err) {
-      if (err instanceof MajikContactGroupError) throw err;
-      throw new MajikContactGroupError("Failed to fetch photo from URL", err);
-    }
+    throw new MajikContactGroupError(
+      "Remote photo URLs are not fetched automatically; retrieve the image using an application-controlled network policy and pass its bytes",
+    );
   }
 
-  // Raw base64 string (no protocol/data prefix) — wrap with a generic image header
+  if (typeof input === "string" && input.startsWith("data:")) {
+    validatePhotoDataUrl(input);
+    const separator = input.indexOf(",");
+    const header = input.slice(5, input.indexOf(";"));
+    const bytes = decodePhotoBase64(input.slice(separator + 1));
+    return `data:${assertSafeImageMimeType(header)};base64,${bytesToBase64(bytes)}`;
+  }
+
   if (typeof input === "string") {
-    if (!isValidBase64(input)) {
+    const bytes = decodePhotoBase64(input);
+    return `data:image/jpeg;base64,${bytesToBase64(bytes)}`;
+  }
+
+  if (typeof Blob !== "undefined" && input instanceof Blob) {
+    if (
+      input.size === 0 ||
+      input.size > SECURITY_LIMITS.maxGroupPhotoBytes
+    ) {
       throw new MajikContactGroupError(
-        "Photo string is not a valid base64 string or recognized URL format",
+        "Photo Blob is empty or exceeds the 5 MiB size limit",
       );
     }
-    return `data:image/jpeg;base64,${input}`;
+    const mime = input.type
+      ? assertSafeImageMimeType(input.type)
+      : "image/jpeg";
+    const buffer = await input.arrayBuffer();
+    if (
+      !(buffer instanceof ArrayBuffer) ||
+      buffer.byteLength === 0 ||
+      buffer.byteLength > SECURITY_LIMITS.maxGroupPhotoBytes
+    ) {
+      throw new MajikContactGroupError(
+        "Photo Blob returned empty or oversized bytes",
+      );
+    }
+    const bytes = new Uint8Array(buffer);
+    return `data:${mime};base64,${bytesToBase64(bytes)}`;
   }
 
-  // Blob or File
-  if (typeof Blob !== "undefined" && input instanceof Blob) {
-    return blobToBase64DataUrl(input);
-  }
-
-  // ArrayBuffer
   if (input instanceof ArrayBuffer) {
-    return arrayBufferToBase64DataUrl(input);
+    return arrayBufferToBase64DataUrl(new Uint8Array(input));
   }
 
-  // Uint8Array (or any typed array)
   if (ArrayBuffer.isView(input)) {
+    // Respect byteOffset and byteLength; never accidentally serialize unrelated
+    // data from the backing buffer outside the supplied view.
     return arrayBufferToBase64DataUrl(
-      (input as Uint8Array).buffer as ArrayBuffer,
+      new Uint8Array(input.buffer, input.byteOffset, input.byteLength),
     );
   }
 
   throw new MajikContactGroupError(
-    `Unsupported photo input type: ${typeof input}. ` +
-      "Expected a base64 string, data-URL, HTTP URL, Blob, File, ArrayBuffer, or Uint8Array.",
+    `Unsupported photo input type: ${typeof input}. Expected Base64, an image data URL, Blob, ArrayBuffer, or typed-array view.`,
   );
 }
 
-function blobToBase64DataUrl(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result as string;
-      try {
-        assertValidDataUrl(result);
-        resolve(result);
-      } catch (err) {
-        reject(err);
-      }
-    };
-    reader.onerror = () =>
-      reject(
-        new MajikContactGroupError(
-          "FileReader failed to read blob",
-          reader.error,
-        ),
-      );
-    reader.readAsDataURL(blob);
-  });
-}
-
-function arrayBufferToBase64DataUrl(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (let i = 0; i < bytes.byteLength; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  const base64 = btoa(binary);
-  return `data:image/jpeg;base64,${base64}`;
-}
-
-function isValidBase64(str: string): boolean {
-  if (!str || str.length === 0) return false;
-  // Allow standard and URL-safe base64, with optional padding
-  return /^[A-Za-z0-9+/\-_]*={0,2}$/.test(str);
-}
-
-function assertValidDataUrl(dataUrl: string): void {
+function arrayBufferToBase64DataUrl(bytes: Uint8Array): string {
   if (
-    !/^data:[a-zA-Z0-9][a-zA-Z0-9!#$&\-^_]*\/[a-zA-Z0-9][a-zA-Z0-9!#$&\-^_]*;base64,[A-Za-z0-9+/\-_]+=*$/.test(
-      dataUrl,
-    )
+    bytes.byteLength === 0 ||
+    bytes.byteLength > SECURITY_LIMITS.maxGroupPhotoBytes
   ) {
     throw new MajikContactGroupError(
-      "Invalid data-URL format. Expected: data:<mediatype>;base64,<data>",
+      "Photo bytes are empty or exceed the 5 MiB size limit",
     );
   }
+  const copy = Uint8Array.from(bytes);
+  return `data:image/jpeg;base64,${bytesToBase64(copy)}`;
 }
 
 export function isSystemGroupId(id: string): id is SystemGroupId {

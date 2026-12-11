@@ -14,6 +14,15 @@ All notable changes to Majik Contact are documented here. Version 1.0.0 is the f
 - Structural `Majik Signature V2` expected-signer projection through `toExpectedSignerV2()`, with caller-selected algorithms and no runtime dependency on Majik Key or Majik Signature.
 - Defensive-copy behavior and deterministic key ordering for normalized data and exposed key collections.
 
+### Security
+
+- Add bounded validation for contact identity fields, key count/size, aggregate key bytes, metadata depth/size, group membership, group descriptions, and photo payloads.
+- Reject accessor-backed records, sparse arrays, prototype-pollution metadata property names, circular/non-JSON metadata, and malformed or oversized serialized Base64.
+- Revalidate mutable metadata and group photo values at serialization boundaries.
+- Restrict group photos to bounded raster data URLs and local byte/blob inputs; disable automatic remote URL fetching to avoid implicit SSRF and redirect exposure.
+- Copy typed-array inputs using their exact view range and prevent stale asynchronous photo normalization from overwriting newer state or `clearPhoto()`.
+- Add adversarial tests for oversized inputs, accessors, sparse arrays, prototype pollution, cycles, photo handling, atomic group operations, and defensive-copy behavior.
+
 ### Compatibility
 
 - Legacy unversioned V1 contact JSON and V1 contact cards remain readable.
