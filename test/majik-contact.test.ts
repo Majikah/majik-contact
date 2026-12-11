@@ -989,21 +989,28 @@ describe("MajikContact", () => {
           label: "Alice",
         },
         {
-          edPublicKeyBase64: "ed-test",
-          mlDsaPublicKeyBase64: "mldsa-test",
+          edPublicKeyBase64: "ZWQtdGVzdA==",
+          mlDsaPublicKeyBase64: "bWxkc2EtdGVzdA==",
         },
       );
 
       const card = await contact.toContactCard();
 
       expect(card).toEqual({
+        schemaVersion: 2,
         id: contact.id,
-        publicKey: expectedBase64(contact.publicKey.raw),
-        fingerprint: contact.fingerprint,
         label: "Alice",
+        fingerprint: contact.fingerprint,
+        keys: [
+          { id: "classic:ed25519", publicKey: "ZWQtdGVzdA==" },
+          { id: "classic:x25519", publicKey: expectedBase64(contact.publicKey.raw) },
+          { id: "pq:ml-dsa-87", publicKey: "bWxkc2EtdGVzdA==" },
+          { id: "pq:ml-kem-768", publicKey: contact.mlKey },
+        ],
+        publicKey: expectedBase64(contact.publicKey.raw),
         mlKey: contact.mlKey,
-        edPublicKeyBase64: "ed-test",
-        mlDsaPublicKeyBase64: "mldsa-test",
+        edPublicKeyBase64: "ZWQtdGVzdA==",
+        mlDsaPublicKeyBase64: "bWxkc2EtdGVzdA==",
       });
     });
 
@@ -1042,14 +1049,20 @@ describe("MajikContact", () => {
       expect(card).not.toHaveProperty("updatedAt");
     });
 
-    it("fails when the contact has no X25519 key", async () => {
+    it("serializes a contact card even when X25519 is absent", async () => {
       const contact = new MajikContact({
         id: contactA.id,
         fingerprint: contactA.fingerprint,
         keys: [{ id: "pq:ml-kem-768", publicKey: "a2Vt" }],
       });
 
-      await expect(contact.toContactCard()).rejects.toThrow("X25519");
+      const card = await contact.toContactCard();
+
+      expect(card.schemaVersion).toBe(2);
+      expect(card.publicKey).toBe("");
+      expect(card.keys).toEqual([
+        { id: "pq:ml-kem-768", publicKey: "a2Vt" },
+      ]);
     });
   });
 
@@ -1069,16 +1082,23 @@ describe("MajikContact", () => {
         },
         {
           majikah_registered: true,
-          edPublicKeyBase64: "ed-test",
-          mlDsaPublicKeyBase64: "mldsa-test",
+          edPublicKeyBase64: "ZWQtdGVzdA==",
+          mlDsaPublicKeyBase64: "bWxkc2EtdGVzdA==",
         },
       );
 
       const json = await contact.toJSON();
 
       expect(json).toEqual({
+        schemaVersion: 2,
         id: contact.id,
         fingerprint: contact.fingerprint,
+        keys: [
+          { id: "classic:ed25519", publicKey: "ZWQtdGVzdA==" },
+          { id: "classic:x25519", publicKey: expectedBase64(contact.publicKey.raw) },
+          { id: "pq:ml-dsa-87", publicKey: "bWxkc2EtdGVzdA==" },
+          { id: "pq:ml-kem-768", publicKey: contact.mlKey },
+        ],
         meta: {
           label: "Alice",
           notes: "Test",
@@ -1089,8 +1109,8 @@ describe("MajikContact", () => {
         publicKeyBase64: expectedBase64(contact.publicKey.raw),
         majikah_registered: true,
         mlKey: contact.mlKey,
-        edPublicKeyBase64: "ed-test",
-        mlDsaPublicKeyBase64: "mldsa-test",
+        edPublicKeyBase64: "ZWQtdGVzdA==",
+        mlDsaPublicKeyBase64: "bWxkc2EtdGVzdA==",
       });
     });
 
@@ -1131,8 +1151,8 @@ describe("MajikContact", () => {
         },
         {
           majikah_registered: true,
-          edPublicKeyBase64: "ed-test",
-          mlDsaPublicKeyBase64: "mldsa-test",
+          edPublicKeyBase64: "ZWQtdGVzdA==",
+          mlDsaPublicKeyBase64: "bWxkc2EtdGVzdA==",
         },
       );
 
