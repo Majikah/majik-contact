@@ -154,11 +154,13 @@ export class MajikContactGroup {
     const inputMeta = data.meta ?? {};
     const name = inputMeta.name ?? "";
     const description = inputMeta.description ?? "";
-    if (typeof name !== "string" || name.trim().length === 0) {
-      throw new MajikContactGroupError("Group name must be a non-empty string");
-    }
-    if (name.length > 64) {
-      throw new MajikContactGroupError("Group name must not exceed 64 characters");
+    if (!this.isSystem) {
+      if (typeof name !== "string" || name.trim().length === 0) {
+        throw new MajikContactGroupError("Group name must be a non-empty string");
+      }
+      if (name.length > 64) {
+        throw new MajikContactGroupError("Group name must not exceed 64 characters");
+      }
     }
     const photoBase64 = inputMeta.photoBase64 ?? null;
     const createdAt = inputMeta.createdAt ?? new Date().toISOString();
@@ -1074,8 +1076,12 @@ export class MajikContactGroup {
       color,
     } = this.meta;
 
-    if (typeof name !== "string" || name.length > 64) {
-      throw new MajikContactGroupError("Group name is invalid or too long");
+    if (this.isSystem) {
+      if (typeof name !== "string" || name.length > 64) {
+        throw new MajikContactGroupError("System group name must be a bounded string");
+      }
+    } else {
+      this.assertName(name);
     }
     if (
       typeof description !== "string" ||
@@ -1103,8 +1109,6 @@ export class MajikContactGroup {
       if (name !== SYSTEM_GROUP_NAMES[this.id as SystemGroupId]) {
         throw new MajikContactGroupError("System group name integrity check failed");
       }
-    } else {
-      this.assertName(name);
     }
 
     return {
