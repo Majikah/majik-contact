@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to Majik Contact are documented here.
+
+## [0.3.0] - 2026-12-12
+
+### Added
+
+- Algorithm-indexed public-key storage using namespaced key identifiers and canonical `{ id, publicKey }` entries.
+- Extensible identifier handling so unknown, well-formed future key identifiers survive V2 parsing and serialization.
+- Versioned V2 contact and contact-card schemas with `schemaVersion: 2`.
+- V1 normalization and migration helpers for legacy serialized contacts and contact cards.
+- Indexed key-management APIs for listing, lookup, byte access, existence checks, replacement, and removal.
+- Structural `Majik Signature V2` expected-signer projection through `toExpectedSignerV2()`, with caller-selected algorithms and no runtime dependency on Majik Key or Majik Signature.
+- Defensive-copy behavior and deterministic key ordering for normalized data and exposed key collections.
+
+### Compatibility
+
+- Legacy unversioned V1 contact JSON and V1 contact cards remain readable.
+- The legacy constructor, positional factory, and fixed-field accessors remain available as compatibility adapters.
+- V2 serialization dual-writes the approved legacy fixed-field aliases during the compatibility window.
+- Existing contact-group behavior and the Majik Message identity projection remain compatible.
+- Contacts remain passive identity data: this package does not generate keys, perform cryptographic operations, or establish signer trust.
+
+### Migration
+
+- New integrations should construct contacts with the algorithm-indexed V2 API and use `getPublicKey()` / `getPublicKeys()` instead of deprecated fixed-field accessors.
+- Applications consuming serialized contacts should recognize `schemaVersion: 2` and read the canonical `keys` array; the fixed-field aliases are transitional compatibility fields.
+- See [MIGRATION_GUIDE.md](./MIGRATION_GUIDE.md) for V1-to-V2 examples and rollout guidance.
+
+> Release note: this is a pre-1.0 minor release. The published artifact is produced when the `v0.3.0` tag triggers the repository's CI-gated npm publish workflow.
