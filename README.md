@@ -173,11 +173,11 @@ The old constructor and positional factory use an `X25519RawKey` object containi
 const legacyContact = MajikContact.create(
   "alice",
   { raw: x25519PublicKeyBytes },
-  mlKem768PublicKeyBytes,
+  mlKem768PublicKeyBase64,
   "existing-identity-fingerprint",
   { label: "Alice" },
-  ed25519PublicKeyBytes,
-  mlDsa87PublicKeyBytes,
+  ed25519PublicKeyBase64,
+  mlDsa87PublicKeyBase64,
 );
 
 // Deprecated accessors still project values from the indexed collection.
