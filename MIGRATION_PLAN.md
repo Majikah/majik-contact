@@ -337,7 +337,9 @@ Downstream audit and sequencing:
 - Majik Key's default `toContact()` currently exports only the legacy fixed fields. Its V2 adapter work is staged separately, but cannot build against the currently published Contact `0.2.0` package until the new Contact API has been released.
 - Majik Message's directory hydration and manager hydration currently reconstruct contacts through the positional V1 factory; those paths would discard unknown V2 identifiers. Its contact-card export/import paths also only construct the legacy card shape.
 - Majik Message currently creates V1 `ExpectedSigner` objects for external contacts. Its file-verification dependency in Majik File currently accepts V1 signer keys only, so the downstream change requires V2 verification input support there before Message can pass `ExpectedSignerV2` through.
+- Majik File currently declares `@majikah/majik-signature ^1.4.0` and its source uses legacy deserialize/verify helpers. The current Signature 2.x facade uses explicit version dispatch and the `fromJSON()` parser; the File migration must deliberately upgrade its Signature dependency and preserve V1 verification while adding V2 signer support.
 - Majik Envelope still reads the deprecated `contact.mlKey` accessor and should move to `getPublicKey(ContactKeyId.ML_KEM_768)` when its Contact dependency is upgraded.
+- Dependent packages currently resolve the published Contact `0.2.0` package. They cannot compile against the new `MajikContactDataV2`, `ContactExpectedSignerV2`, or indexed Contact runtime methods until a Contact version containing those exports is published.
 - These downstream changes are deliberately sequenced after the Contact V2 API is published; do not point production package dependencies at an unpublished branch or introduce a runtime package cycle.
 
 ### Phase 6 — Tests, documentation, and release readiness
