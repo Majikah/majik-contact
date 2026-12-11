@@ -82,6 +82,29 @@ describe("pre-release security hardening", () => {
       expect(contact.hasPublicKey("pq:overflow")).toBe(false);
     });
 
+    it("copies hostile Uint8Array subclasses without invoking overridden methods or length getters", () => {
+      const hostile = Uint8Array.from([1, 2, 3]);
+      Object.defineProperty(hostile, "slice", {
+        value() {
+          throw new Error("attacker-controlled slice invoked");
+        },
+      });
+      Object.defineProperty(hostile, "byteLength", {
+        get() {
+          throw new Error("attacker-controlled byteLength invoked");
+        },
+      });
+
+      const contact = createContact([
+        { id: "classic:ed25519", publicKey: hostile },
+      ]);
+
+      expect(contact.getPublicKey("classic:ed25519")).toEqual(
+        Uint8Array.from([1, 2, 3]),
+      );
+      expect(contact.getPublicKeyBase64("classic:ed25519")).toBe("AQID");
+    });
+
     it("rejects oversized encoded keys before Base64 decoding", () => {
       const serialized = createSerializedContact();
       serialized.keys = [{
