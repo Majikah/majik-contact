@@ -82,15 +82,15 @@ The legacy `MajikContactData` constructor shape and positional `MajikContact.cre
 const legacyContact = MajikContact.create(
   "alice",
   { raw: x25519PublicKeyBytes },
-  mlKem768PublicKeyBytes,
+  mlKem768PublicKeyBase64,
   existingFingerprint,
   { label: "Alice" },
-  ed25519PublicKeyBytes,
-  mlDsa87PublicKeyBytes,
+  ed25519PublicKeyBase64,
+  mlDsa87PublicKeyBase64,
 );
 ```
 
-The legacy X25519 value must be an `X25519RawKey` wrapper containing non-empty raw `Uint8Array` bytes. A live WebCrypto `CryptoKey` object is not accepted as a portable serialized key.
+The legacy X25519 value must be an `X25519RawKey` wrapper containing non-empty raw `Uint8Array` bytes. The legacy ML-KEM, Ed25519, and ML-DSA values remain Base64 strings. Contact validates and decodes those strings immediately into its byte-native in-memory key map. A live WebCrypto `CryptoKey` object is not accepted as a portable serialized key.
 
 The compatibility path maps the old fields to their corresponding identifiers. It does not recalculate the contact ID or fingerprint.
 
