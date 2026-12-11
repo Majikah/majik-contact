@@ -13,11 +13,10 @@ const FORBIDDEN_METADATA_KEYS = new Set([
  * rejected so validation never invokes attacker-supplied getters.
  */
 export function isPlainDataRecord(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    return false;
-  }
+  if (value === null || typeof value !== "object") return false;
 
   try {
+    if (Array.isArray(value)) return false;
     const prototype = Object.getPrototypeOf(value);
     if (prototype !== Object.prototype && prototype !== null) return false;
 
@@ -149,9 +148,25 @@ function cloneMetadataValue(
           `Contact metadata array at ${path} is sparse, exotic, or exceeds the item limit`,
         );
       }
-      return value.map((entry, index) =>
-        cloneMetadataValue(entry, `${path}[${index}]`, depth + 1, budget, true),
-      );
+      const clone: unknown[] = [];
+      for (let index = 0; index < value.length; index += 1) {
+        const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+        if (!descriptor || !("value" in descriptor)) {
+          throw new MajikContactError(
+            `Contact metadata array at ${path} contains an accessor`,
+          );
+        }
+        clone.push(
+          cloneMetadataValue(
+            descriptor.value,
+            `${path}[${index}]`,
+            depth + 1,
+            budget,
+            true,
+          ),
+        );
+      }
+      return clone;
     }
 
     if (!isPlainDataRecord(value)) {
@@ -175,9 +190,15 @@ function cloneMetadataValue(
           `Contact metadata contains a forbidden property name at ${path}.${key}`,
         );
       }
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor || !("value" in descriptor)) {
+        throw new MajikContactError(
+          `Contact metadata property at ${path}.${key} is not a data property`,
+        );
+      }
       Object.defineProperty(clone, key, {
         value: cloneMetadataValue(
-          value[key],
+          descriptor.value,
           `${path}.${key}`,
           depth + 1,
           budget,
