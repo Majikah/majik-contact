@@ -244,3 +244,51 @@ export function estimateBase64DecodedBytes(value: string): number {
   const padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
   return Math.max(0, (value.length / 4) * 3 - padding);
 }
+
+const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype) as object;
+const typedArrayBufferGetter =
+  Object.getOwnPropertyDescriptor(typedArrayPrototype, "buffer")?.get;
+const typedArrayByteOffsetGetter =
+  Object.getOwnPropertyDescriptor(typedArrayPrototype, "byteOffset")?.get;
+const typedArrayByteLengthGetter =
+  Object.getOwnPropertyDescriptor(typedArrayPrototype, "byteLength")?.get;
+
+/**
+ * Copies a Uint8Array using intrinsic typed-array accessors rather than
+ * instance methods or shadowable properties. This prevents caller-provided
+ * `slice`, `buffer`, or `byteLength` properties from altering the copy path.
+ */
+export function copyUint8Array(value: unknown): Uint8Array {
+  if (
+    !(value instanceof Uint8Array) ||
+    !typedArrayBufferGetter ||
+    !typedArrayByteOffsetGetter ||
+    !typedArrayByteLengthGetter
+  ) {
+    throw new MajikContactError("Public key must be a Uint8Array");
+  }
+
+  try {
+    const buffer = typedArrayBufferGetter.call(value) as ArrayBufferLike;
+    const byteOffset = typedArrayByteOffsetGetter.call(value) as number;
+    const byteLength = typedArrayByteLengthGetter.call(value) as number;
+    if (
+      !Number.isSafeInteger(byteOffset) ||
+      !Number.isSafeInteger(byteLength) ||
+      byteOffset < 0 ||
+      byteLength <= 0
+    ) {
+      throw new MajikContactError("Public key must contain non-empty bytes");
+    }
+
+    const source = new Uint8Array(buffer, byteOffset, byteLength);
+    const copy = new Uint8Array(byteLength);
+    for (let index = 0; index < byteLength; index += 1) {
+      copy[index] = source[index]!;
+    }
+    return copy;
+  } catch (error) {
+    if (error instanceof MajikContactError) throw error;
+    throw new MajikContactError("Unable to safely copy public-key bytes", error);
+  }
+}
