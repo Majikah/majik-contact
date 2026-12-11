@@ -368,6 +368,61 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
   }
 
   /**
+   * Creates a contact from the algorithm-indexed data model.
+   *
+   * @typeParam TMeta - Application-specific contact metadata.
+   * @param data - Identity fields and the indexed public-key collection.
+   */
+  static create<TMeta extends MajikContactMeta = MajikContactMeta>(
+    data: MajikContactDataV2<TMeta>,
+  ): MajikContact<TMeta>;
+
+  /**
+   * Creates a contact through the legacy fixed-field factory.
+   *
+   * @deprecated Prefer the object-based `create(data)` overload.
+   */
+  static create<TMeta extends MajikContactMeta = MajikContactMeta>(
+    id: string,
+    publicKey: X25519RawKey,
+    mlKey: string,
+    fingerprint: string,
+    meta?: Partial<TMeta>,
+    edPublicKeyBase64?: string,
+    mlDsaPublicKeyBase64?: string,
+  ): MajikContact<TMeta>;
+
+  static create<TMeta extends MajikContactMeta = MajikContactMeta>(
+    dataOrId: MajikContactDataV2<TMeta> | string,
+    publicKey?: X25519RawKey,
+    mlKey?: string,
+    fingerprint?: string,
+    meta?: Partial<TMeta>,
+    edPublicKeyBase64?: string,
+    mlDsaPublicKeyBase64?: string,
+  ): MajikContact<TMeta> {
+    if (typeof dataOrId !== "string") {
+      return new MajikContact<TMeta>(dataOrId);
+    }
+
+    if (!publicKey || typeof mlKey !== "string" || typeof fingerprint !== "string") {
+      throw new MajikContactError(
+        "Legacy create() requires id, publicKey, mlKey, and fingerprint",
+      );
+    }
+
+    return new MajikContact<TMeta>({
+      id: dataOrId,
+      publicKey,
+      mlKey,
+      fingerprint,
+      meta,
+      edPublicKeyBase64,
+      mlDsaPublicKeyBase64,
+    });
+  }
+
+  /**
    * Throws a contact-specific error.
    *
    * This hook exists so subclasses can customize validation failure handling.
