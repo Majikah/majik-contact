@@ -330,6 +330,7 @@ Initial integration implementation:
 - The adapter is deliberately policy-driven: it never assumes that all Contact keys are signature keys. The caller explicitly selects the signature algorithms, and the adapter rejects empty or duplicate selections, absent keys, malformed identifiers, and non-canonical Base64.
 - Regression coverage verifies the hybrid Ed25519 + ML-DSA-87 mapping, excludes X25519 and ML-KEM when not requested, accepts a future signature ID, and rejects malformed selections.
 - The README now documents the adapter and emphasizes that a Contact is not itself a trust authority; callers must resolve the contact through an authenticated source and choose the verification policy.
+- PR #6 CI passed on Node.js 20 and 22: typecheck, lint, build, and all 344 tests per runtime. Both Socket Security checks passed.
 - No Majik Signature import, Majik Key import, or runtime dependency has been added to Contact.
 
 Downstream audit and sequencing:
@@ -400,4 +401,4 @@ For every implementation PR:
 
 ---
 
-**Current progress:** Phases 0–4 are complete. Phase 5's Contact-side Signature V2 adapter and initial ecosystem audit are implemented in the active Phase 5 PR. Downstream integrations remain sequenced after the new Contact API is published so dependent builds do not target an unpublished API.
+**Current progress:** Phases 0–4 are complete. The Contact-side Phase 5 Signature V2 adapter and initial ecosystem audit passed CI in PR #6 on Node.js 20 and 22 (344 tests per runtime). Downstream package integrations remain in progress and are sequenced after the new Contact API is published.
