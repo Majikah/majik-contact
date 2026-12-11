@@ -345,6 +345,87 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
       .map(([id, publicKey]) => ({ id: id as ContactPublicKeyEntry["id"], publicKey }));
   }
 
+  /**
+   * Build a structural V2 expected-signer descriptor for caller-selected
+   * signature algorithms.
+   *
+   * The return shape is intentionally compatible with Majik Signature's
+   * `ExpectedSignerV2` without importing Majik Signature or Majik Key into
+   * this package. Pass the algorithm IDs supported by your Signature version
+   * (for example, `KeyId.ED25519` and `KeyId.ML_DSA_87`).
+   *
+   * Only the requested IDs are projected. Contact keys used for KEM,
+   * key-agreement, wallet, or unrelated purposes are not selected implicitly.
+   * The contact itself is not a trust authority: call this on a contact whose
+   * fingerprint and public keys came from a source your application trusts.
+   *
+   * @typeParam TKeyId - The caller's key identifier type, such as Majik Key's
+   * `KeyId` union. The generic is retained for structural TypeScript
+   * compatibility with the caller's expected-signer type.
+   * @param algorithms - Non-empty, unique algorithm identifiers to include.
+   * @returns A detached descriptor with sorted Base64 public-key entries.
+   * @throws {@link MajikContactError} When an identifier is invalid or
+   * duplicated, the list is empty, or a requested key is missing or malformed.
+   *
+   * @example
+   * ```ts
+   * import { KeyId } from "@majikah/majik-key";
+   * import type { ExpectedSignerV2 } from "@majikah/majik-signature";
+   *
+   * const expectedSigner: ExpectedSignerV2 = contact.toExpectedSignerV2([
+   *   KeyId.ED25519,
+   *   KeyId.ML_DSA_87,
+   * ]);
+   *
+   * const result = await MajikSignature.verify(content, signature, expectedSigner);
+   * ```
+   */
+  toExpectedSignerV2<TKeyId extends string>(
+    algorithms: readonly TKeyId[],
+  ): ContactExpectedSignerV2<TKeyId> {
+    if (!Array.isArray(algorithms) || algorithms.length === 0) {
+      throw new MajikContactError(
+        "At least one expected-signer algorithm identifier is required",
+      );
+    }
+
+    const seen = new Set<string>();
+    const keys: Array<{ id: TKeyId; publicKey: string }> = [];
+
+    for (const id of algorithms) {
+      if (typeof id !== "string" || !isContactKeyId(id)) {
+        throw new MajikContactError(
+          "Expected-signer algorithm identifiers must be valid namespaced strings",
+        );
+      }
+      if (seen.has(id)) {
+        throw new MajikContactError(
+          `Duplicate expected-signer algorithm identifier: ${id}`,
+        );
+      }
+
+      const publicKey = this.getPublicKey(id);
+      if (publicKey === undefined) {
+        throw new MajikContactError(
+          `Contact does not contain the requested signer public key: ${id}`,
+        );
+      }
+      this.validatePublicKeyEntry(id, publicKey);
+
+      seen.add(id);
+      keys.push({ id: id as TKeyId, publicKey });
+    }
+
+    keys.sort((left, right) =>
+      left.id < right.id ? -1 : left.id > right.id ? 1 : 0,
+    );
+
+    return {
+      signerId: this.fingerprint,
+      keys,
+    };
+  }
+
   /** Returns whether this contact contains the specified public-key identifier. */
   hasPublicKey(id: string): boolean {
     if (typeof id !== "string" || !isContactKeyId(id)) {
