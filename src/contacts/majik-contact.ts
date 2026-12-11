@@ -335,7 +335,7 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
     }
 
     const publicKey = this.#publicKeys.get(id);
-    return publicKey?.slice();
+    return publicKey === undefined ? undefined : Uint8Array.from(publicKey);
   }
 
   /**
@@ -363,7 +363,7 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
       )
       .map(([id, publicKey]) => ({
         id: id as ContactPublicKeyEntry["id"],
-        publicKey: publicKey.slice(),
+        publicKey: Uint8Array.from(publicKey),
       }));
   }
 
@@ -475,6 +475,11 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * contact's canonical key collection through a returned buffer.
    */
   /** @deprecated Use getPublicKey(); both return a defensive Uint8Array copy. */
+  /**
+   * Returns the public key as a defensive byte-array copy.
+   *
+   * @deprecated Use `getPublicKey()`.
+   */
   getPublicKeyBytes(id: string): Uint8Array | undefined {
     return this.getPublicKey(id);
   }
@@ -489,7 +494,7 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    */
   setPublicKey(id: string, publicKey: Uint8Array): this {
     this.validatePublicKeyBytes(id, publicKey);
-    this.#publicKeys.set(id, publicKey.slice());
+    this.#publicKeys.set(id, Uint8Array.from(publicKey));
     return this;
   }
 
