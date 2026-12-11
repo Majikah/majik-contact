@@ -301,7 +301,7 @@ export function normalizeSerializedMajikContact<
     | SerializedMajikContactV2<TMeta>,
 ): SerializedMajikContactV2<TMeta> {
   if (!isRecord(serialized)) {
-    throw new MajikContactError("Serialized contact must be an object");
+    throw new MajikContactError("Serialized contact must be a plain data object");
   }
 
   if ((serialized as unknown as Record<string, unknown>).schemaVersion === undefined) {
