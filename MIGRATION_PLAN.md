@@ -1,6 +1,6 @@
 # Crypto-Agile Contact Migration Roadmap
 
-> **Status:** Byte-native API and Contact-side Signature V2 adapter are merged; final security-hardening PR is in progress before the first stable npm publish; downstream upgrades remain gated on publication  
+> **Status:** Byte-native API and Contact-side Signature V2 adapter are merged; security-hardening PR #10 passes the Node.js 20/22 CI matrix and production dependency audit; awaiting merge before the first stable npm publish  
 > **Last updated:** 2026-12-12  
 > **Source of truth:** This document tracks the complete migration of Majik Contact to an algorithm-indexed, versioned contact model. Update it in every follow-up PR; do not let the checklist drift from the implementation.
 
@@ -385,7 +385,7 @@ Downstream audit and sequencing:
 - [x] Revalidate mutable contact/group metadata and photo payloads before serialization.
 - [x] Add adversarial regression coverage for oversized values, hostile accessors, sparse arrays, prototype pollution, cycles, invalid photos, state races, and atomic group operations.
 - [x] Document the trust boundary, enforced limits, and remaining application responsibilities in `SECURITY.md`.
-- [ ] Verify the complete Node.js 20/22 CI matrix and security checks on the final PR head.
+- [x] Verify the complete Node.js 20/22 CI matrix and security checks on the validated PR head: type-check, lint, production npm audit, all tests, build, and Socket checks.
 
 Implementation notes:
 - Security limits are structural/resource guards, not cryptographic key-size validation. Contact remains algorithm-agnostic.
@@ -427,4 +427,4 @@ For every implementation PR:
 
 ---
 
-**Current progress:** Contact V2, byte-native runtime key storage, and the Contact-side Phase 5 Signature V2 adapter are merged. This branch adds Phase 8 pre-release hardening; final CI validation is pending. The source tree targets the first stable `1.0.0` release, while the published npm package remains `0.2.0`. Downstream package integrations remain gated on publishing `v1.0.0`.
+**Current progress:** Contact V2, byte-native runtime key storage, and the Contact-side Phase 5 Signature V2 adapter are merged. Security PR #10 passes on Node.js 20 and 22: type-check, lint, production dependency audit (0 vulnerabilities), 368 tests per runtime, build, and Socket Project Report. The install step still reports one high-severity advisory in the development/test dependency tree; the production-only audit is clean. The source tree targets the first stable `1.0.0` release, while the published npm package remains `0.2.0`. Downstream package integrations remain gated on publishing `v1.0.0`.
