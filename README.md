@@ -96,7 +96,6 @@ Contact can project an algorithm-indexed key set into the structural shape expec
 Choose the exact signature algorithms your verification policy expects. Do not include X25519, ML-KEM, wallet keys, or other non-signature algorithms merely because they are present in the contact.
 
 ```ts
-import { ContactKeyId } from "@majikah/majik-contact";
 import { KeyId } from "@majikah/majik-key";
 import { MajikSignature } from "@majikah/majik-signature";
 import type { ExpectedSignerV2 } from "@majikah/majik-signature";
