@@ -1,6 +1,6 @@
 # Crypto-Agile Contact Migration Roadmap
 
-> **Status:** Phase 2 implementation complete; CI validation pending  
+> **Status:** Phase 2 implementation and CI complete  
 > **Last updated:** 2026-12-11  
 > **Source of truth:** This document tracks the complete migration of Majik Contact to an algorithm-indexed, versioned contact model. Update it in every follow-up PR; do not let the checklist drift from the implementation.
 
@@ -368,4 +368,4 @@ For every implementation PR:
 
 ---
 
-**Current progress:** Phase 0 and Phase 1 are complete. Phase 2 implementation and focused tests are included in PR #3; final status is subject to CI validation. Phase 3 (versioned V2 schema, parser, and V1 migration) is next.
+**Current progress:** Phase 0, Phase 1, and Phase 2 are complete. Phase 2 implementation, focused tests, typecheck, lint, and build passed in PR #3. Phase 3 (versioned V2 schema, parser, and V1 migration) is next.
