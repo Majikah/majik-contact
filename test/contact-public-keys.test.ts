@@ -164,11 +164,11 @@ describe("algorithm-indexed contact public keys", () => {
     expect(contact.getPublicKeyBase64("pq:ml-dsa-44")).toBe("bWw0NA==");
 
     // Explicit Base64 input is decoded and stored as raw bytes.
-    contact.setPublicKeyBase64("pq:ml-dsa-65", "c2V2ZW50eQ==");
-    expect(contact.getPublicKey("pq:ml-dsa-65")).toEqual(
+    contact.setPublicKeyBase64("pq:ml-dsa-44", "c2V2ZW50eQ==");
+    expect(contact.getPublicKey("pq:ml-dsa-44")).toEqual(
       Uint8Array.from([115, 101, 118, 101, 110, 116, 121]),
     );
-    expect(contact.getPublicKeyBase64("pq:ml-dsa-65")).toBe("c2V2ZW50eQ==");
+    expect(contact.getPublicKeyBase64("pq:ml-dsa-44")).toBe("c2V2ZW50eQ==");
 
     // Setting an existing identifier replaces the value, not the entry.
     contact.setPublicKey("pq:ml-dsa-44", base64ToUint8Array("bmV3"));
