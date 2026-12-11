@@ -250,64 +250,68 @@ export interface MajikMessageIdentityJSON {
  * ------------------------------- */
 
 /**
- * JSON-serializable representation of a {@link MajikContact}.
+ * One serialized public-key entry in a V2 contact record.
+ */
+export interface SerializedContactPublicKeyEntry {
+  /** Known or future namespaced key identifier. */
+  id: string;
+  /** Canonical Base64-encoded public-key bytes. */
+  publicKey: string;
+}
+
+/**
+ * Legacy, unversioned V1 JSON representation of a contact.
  *
- * This type is intended for persistence and transport rather than direct
- * cryptographic operations. Raw public-key bytes are converted to a Base64
- * string through `publicKeyBase64`.
+ * @deprecated New serialization uses {@link SerializedMajikContactV2}.
+ */
+export interface SerializedMajikContactV1<
+  TMeta extends MajikContactMeta = MajikContactMeta,
+> {
+  id: string;
+  fingerprint: string;
+  meta?: TMeta;
+  publicKeyBase64: MajikKeyAddress;
+  mlKey: string;
+  majikah_registered?: boolean;
+  edPublicKeyBase64?: string;
+  mlDsaPublicKeyBase64?: string;
+}
+
+/**
+ * Version 2 JSON representation of a contact.
  *
- * @typeParam TMeta - Application-specific metadata extending
- * {@link MajikContactMeta}.
+ * The algorithm-indexed `keys` collection is canonical. Flat fields are
+ * required compatibility aliases and must agree with the corresponding key
+ * entries; absent algorithms use empty-string aliases.
+ */
+export interface SerializedMajikContactV2<
+  TMeta extends MajikContactMeta = MajikContactMeta,
+> {
+  schemaVersion: 2;
+  id: string;
+  fingerprint: string;
+  keys: SerializedContactPublicKeyEntry[];
+  meta?: TMeta;
+  majikah_registered?: boolean;
+  /** @deprecated Use keys with id `classic:x25519`. */
+  publicKeyBase64: string;
+  /** @deprecated Use keys with id `pq:ml-kem-768`. */
+  mlKey: string;
+  /** @deprecated Use keys with id `classic:ed25519`. */
+  edPublicKeyBase64: string;
+  /** @deprecated Use keys with id `pq:ml-dsa-87`. */
+  mlDsaPublicKeyBase64: string;
+}
+
+/**
+ * Legacy source-compatible name for the unversioned V1 JSON shape.
  *
- * @remarks
- * Metadata is optional here because serialized data may originate from older
- * or partial persisted records.
+ * @deprecated Use {@link SerializedMajikContactV1} for legacy input or
+ * {@link SerializedMajikContactV2} for current serialized output.
  */
 export type SerializedMajikContact<
   TMeta extends MajikContactMeta = MajikContactMeta,
-> = {
-  /**
-   * Application-level contact identifier.
-   */
-  id: string;
-
-  /**
-   * Cryptographic identity fingerprint.
-   */
-  fingerprint: string;
-
-  /**
-   * Persisted contact metadata.
-   */
-  meta?: TMeta;
-
-  /**
-   * Base64-encoded X25519 public-key material.
-   */
-  publicKeyBase64: MajikKeyAddress;
-
-  /**
-   * Serialized post-quantum ML-KEM public-key material.
-   */
-  mlKey: string;
-
-  /**
-   * Cached Majikah registration state.
-   *
-   * `undefined` means no registration state has been recorded.
-   */
-  majikah_registered?: boolean;
-
-  /**
-   * Base64-encoded Ed25519 public key.
-   */
-  edPublicKeyBase64?: string;
-
-  /**
-   * Base64-encoded ML-DSA-87 public key.
-   */
-  mlDsaPublicKeyBase64?: string;
-};
+> = SerializedMajikContactV1<TMeta>;
 
 /**
  * Metadata attached to a {@link MajikContact}.
@@ -407,56 +411,45 @@ export interface MajikContactData<
 }
 
 /**
- * Compact public contact representation intended for sharing or exchange.
+ * Legacy, unversioned V1 contact-card representation.
  *
- * Unlike {@link SerializedMajikContact}, this shape exposes only the contact
- * identity information needed to represent the public contact card and does
- * not include mutable metadata such as notes or timestamps.
- *
- * @remarks
- * Public-key material is represented as Base64 strings for convenient
- * serialization and transport.
+ * @deprecated New contact cards use {@link MajikContactCardV2}.
  */
-export interface MajikContactCard {
-  /**
-   * Application-level contact identifier.
-   */
+export interface MajikContactCardV1 {
   id: string;
-
-  /**
-   * Base64-encoded X25519 public-key material.
-   */
   publicKey: string;
-
-  /**
-   * Cryptographic identity fingerprint.
-   */
   fingerprint: string;
-
-  /**
-   * Human-readable contact label.
-   */
   label: string;
-
-  /**
-   * Serialized post-quantum ML-KEM public-key material.
-   */
   mlKey: string;
-
-  /**
-   * Optional Base64-encoded Ed25519 public key.
-   *
-   * Expected Ed25519 public-key size is 32 bytes before Base64 encoding.
-   */
   edPublicKeyBase64?: string;
-
-  /**
-   * Optional Base64-encoded ML-DSA-87 public key.
-   *
-   * Expected ML-DSA-87 public-key size is 2592 bytes before Base64 encoding.
-   */
   mlDsaPublicKeyBase64?: string;
 }
+
+/**
+ * Version 2 contact-card representation.
+ *
+ * The indexed keys array is canonical; flat fields remain derived aliases for
+ * older consumers during the migration compatibility window.
+ */
+export interface MajikContactCardV2 {
+  schemaVersion: 2;
+  id: string;
+  label: string;
+  publicKey: string;
+  fingerprint: string;
+  keys: SerializedContactPublicKeyEntry[];
+  mlKey: string;
+  edPublicKeyBase64: string;
+  mlDsaPublicKeyBase64: string;
+}
+
+/**
+ * Legacy source-compatible name for unversioned V1 contact cards.
+ *
+ * @deprecated Use {@link MajikContactCardV1} for legacy input or
+ * {@link MajikContactCardV2} for current output.
+ */
+export type MajikContactCard = MajikContactCardV1;
 
 /* -------------------------------
  * Contact Group Types
