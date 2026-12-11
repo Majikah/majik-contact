@@ -4,7 +4,6 @@ import {
   MajikContact,
   MajikContactError,
   MajikContactGroup,
-  MajikContactGroupError,
   SECURITY_LIMITS,
   normalizePhotoToBase64,
   normalizeSerializedMajikContact,
@@ -15,7 +14,7 @@ function createContact(
   keys: readonly { id: string; publicKey: Uint8Array }[] = [
     { id: "classic:ed25519", publicKey: Uint8Array.from([1, 2, 3]) },
   ],
-  meta: Record<string, unknown> = { label: "Alice" },
+  meta: any = { label: "Alice" },
 ): MajikContact {
   return new MajikContact({
     id: "contact-001",
@@ -100,15 +99,13 @@ describe("pre-release security hardening", () => {
 
     it("rejects oversized contact IDs and fingerprints", () => {
       expect(() =>
-        createContact(undefined, {
-          label: "Alice",
-        }).constructor({
+        new MajikContact({
           id: "x".repeat(SECURITY_LIMITS.maxContactIdLength + 1),
           fingerprint: "fingerprint",
           keys: [{ id: "classic:ed25519", publicKey: Uint8Array.of(1) }],
-        } as never),
-      ).toThrow();
-      
+        }),
+      ).toThrow(/Contact ID/);
+
       expect(() =>
         new MajikContact({
           id: "valid-id",
