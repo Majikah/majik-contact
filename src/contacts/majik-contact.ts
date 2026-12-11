@@ -728,7 +728,7 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
       key.length > 4 * Math.ceil(SECURITY_LIMITS.maxPublicKeyBytes / 3)
     ) {
       this.fail(
-        "ML Key must be a non-empty bounded Base64 string",
+        "ML Key must be a non-empty string within the Base64 size limit",
         "INVALID_ML_KEY",
         "mlKey",
       );
@@ -884,7 +884,11 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
       typeof label !== "string" ||
       label.length > SECURITY_LIMITS.maxMetadataStringLength
     ) {
-      throw new MajikContactError("Label must be a bounded string");
+      throw new MajikContactError(
+        typeof label !== "string"
+          ? "Label must be a string"
+          : "Label exceeds the maximum metadata string length",
+      );
     }
     this.meta = cloneContactMetadata<TMeta>({
       ...cloneContactMetadata<TMeta>(this.meta),
@@ -914,7 +918,11 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
       typeof notes !== "string" ||
       notes.length > SECURITY_LIMITS.maxMetadataStringLength
     ) {
-      throw new MajikContactError("Notes must be a bounded string");
+      throw new MajikContactError(
+        typeof notes !== "string"
+          ? "Notes must be a string"
+          : "Notes exceeds the maximum metadata string length",
+      );
     }
     this.meta = cloneContactMetadata<TMeta>({
       ...cloneContactMetadata<TMeta>(this.meta),
@@ -1194,7 +1202,7 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
     } catch (err) {
       // Explicit versions should fail with their actionable version/validation
       // message instead of being mistaken for a legacy record.
-      if (err instanceof MajikContactError) {
+      if (hasExplicitSchemaVersion && err instanceof MajikContactError) {
         throw err;
       }
 
