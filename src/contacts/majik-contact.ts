@@ -731,20 +731,32 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * Thrown when the supplied value is not a supported public-key structure.
    */
   protected assertPublicKey(key: X25519RawKey): Uint8Array {
-    if (
-      key &&
-      typeof key === "object" &&
-      key.raw instanceof Uint8Array &&
-      key.raw.byteLength > 0
-    ) {
-      return Uint8Array.from(key.raw);
+    if (!isPlainDataRecord(key)) {
+      this.fail(
+        "Invalid public key: expected a plain { raw: Uint8Array } object",
+        "INVALID_PUBLIC_KEY",
+        "publicKey",
+      );
     }
 
-    this.fail(
-      "Invalid public key: expected a non-empty raw Uint8Array",
-      "INVALID_PUBLIC_KEY",
-      "publicKey",
-    );
+    const descriptor = Object.getOwnPropertyDescriptor(key, "raw");
+    const raw = descriptor && "value" in descriptor ? descriptor.value : undefined;
+    if (!(raw instanceof Uint8Array) || raw.byteLength === 0) {
+      this.fail(
+        "Invalid public key: expected a non-empty raw Uint8Array",
+        "INVALID_PUBLIC_KEY",
+        "publicKey",
+      );
+    }
+    if (raw.byteLength > SECURITY_LIMITS.maxPublicKeyBytes) {
+      this.fail(
+        `X25519 public key exceeds the ${SECURITY_LIMITS.maxPublicKeyBytes}-byte limit`,
+        "PUBLIC_KEY_TOO_LARGE",
+        "publicKey",
+      );
+    }
+
+    return Uint8Array.from(raw);
   }
 
   /**
@@ -982,6 +994,9 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * @returns The same contact instance for method chaining.
    */
   setMajikahStatus(status: boolean): this {
+    if (typeof status !== "boolean") {
+      throw new MajikContactError("Majikah registration status must be a boolean");
+    }
     this.majikah_registered = status;
     return this;
   }
@@ -1191,7 +1206,8 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
       if (
         typeof identityJSON?.public_key !== "string" ||
         identityJSON.public_key.length >
-          4 * Math.ceil(SECURITY_LIMITS.maxPublicKeyBytes / 3)
+          4 * Math.ceil(SECURITY_LIMITS.maxPublicKeyBytes / 3) ||
+        !isCanonicalBase64(identityJSON.public_key)
       ) {
         throw new MajikContactError("Identity X25519 key exceeds the encoded size limit");
       }
