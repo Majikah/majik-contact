@@ -1,3 +1,5 @@
+import type { ContactKeyIdentifier } from "./key-id.js";
+
 /* -------------------------------
  * Shared / Cryptographic Types
  * ------------------------------- */
@@ -119,8 +121,51 @@ export interface X25519RawKey {
 }
 
 /* -------------------------------
+ * Algorithm-indexed Contact Keys
+ * ------------------------------- */
+
+/**
+ * A public key stored on a contact and identified by a namespaced algorithm ID.
+ *
+ * `publicKey` contains Base64-encoded public-key bytes. Unknown future IDs are
+ * intentionally representable so older Contact versions can preserve them.
+ */
+export interface ContactPublicKeyEntry {
+  /** Known or future namespaced key identifier. */
+  id: ContactKeyIdentifier;
+  /** Base64-encoded public-key bytes. */
+  publicKey: string;
+}
+
+/**
+ * Initialization data for the algorithm-indexed contact model.
+ *
+ * Unlike the legacy `MajikContactData` shape, all public keys are supplied in
+ * one `keys` collection. The collection is copied and normalized by the
+ * `MajikContact` constructor.
+ *
+ * @typeParam TMeta - Application-specific contact metadata.
+ */
+export interface MajikContactDataV2<
+  TMeta extends MajikContactMeta = MajikContactMeta,
+> {
+  /** Application-level contact identifier. */
+  id: string;
+  /** Existing cryptographic identity fingerprint. */
+  fingerprint: string;
+  /** Public-key entries indexed by their namespaced identifier. */
+  keys: readonly ContactPublicKeyEntry[];
+  /** Optional partial metadata. */
+  meta?: Partial<TMeta>;
+  /** Optional cached Majikah registration state. */
+  majikah_registered?: boolean;
+}
+
+/* -------------------------------
  * API Types
  * ------------------------------- */
+
+
 
 /**
  * Common response envelope returned by Majikah API operations.
@@ -303,11 +348,12 @@ export interface MajikContactMeta {
 }
 
 /**
- * Initialization data used to construct a {@link MajikContact}.
+ * Legacy initialization data accepted for backward compatibility.
  *
- * This shape is intended for in-memory construction. Unlike
- * {@link SerializedMajikContact}, the X25519 public key is represented using
- * the package's raw-key wrapper rather than a Base64 string.
+ * New integrations should prefer {@link MajikContactDataV2}, which represents
+ * all public keys through the algorithm-indexed `keys` collection.
+ *
+ * @deprecated Use {@link MajikContactDataV2}.
  *
  * @typeParam TMeta - Application-specific metadata extending
  * {@link MajikContactMeta}.
