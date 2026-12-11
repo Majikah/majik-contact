@@ -10,6 +10,7 @@ import {
 } from "vitest";
 
 import { MajikContact } from "../src/contacts/majik-contact";
+import { ContactKeyId } from "../src/key-id";
 import { MajikContactGroup } from "../src/contacts/majik-contact-group";
 import { MajikContactError, MajikContactGroupError } from "../src/errors";
 import {
@@ -294,7 +295,7 @@ describe("MajikContact", () => {
 
       expect(contact).toBeInstanceOf(MajikContact);
       expect(contact.id).toBe(contactA.id);
-      expect(contact.publicKey).toBe(contactA.publicKey);
+      expect(contact.publicKey.raw).toEqual(contactA.publicKey.raw);
       expect(contact.fingerprint).toBe(contactA.fingerprint);
       expect(contact.mlKey).toBe(contactA.mlKey);
 
@@ -528,18 +529,18 @@ describe("MajikContact", () => {
       }, "Invalid public key");
     });
 
-    it("accepts a zero-length raw Uint8Array because validation is structural", () => {
-      const contact = createContact(undefined, {
-        publicKey: {
-          raw: new Uint8Array(),
-        },
-      });
-
-      expect(contact.publicKey.raw).toEqual(new Uint8Array());
+    it("rejects empty raw public-key bytes", () => {
+      expectContactError(() => {
+        createContact(undefined, {
+          publicKey: {
+            raw: new Uint8Array(),
+          },
+        });
+      }, "Invalid public key");
     });
 
-    it("still accepts the legacy { type: 'public' } validation shape", () => {
-      expect(() => {
+    it("rejects the legacy type-only public-key shape", () => {
+      expectContactError(() => {
         new MajikContact({
           id: contactA.id,
           publicKey: {
@@ -548,7 +549,7 @@ describe("MajikContact", () => {
           fingerprint: contactA.fingerprint,
           mlKey: contactA.mlKey,
         });
-      }).not.toThrow();
+      }, "Invalid public key");
     });
 
     it.each([
@@ -957,30 +958,24 @@ describe("MajikContact", () => {
       );
     });
 
-    it("propagates getAddress() failures for a type-only legacy public-key shape", async () => {
+    it("rejects address lookup when the contact has no X25519 key", async () => {
       const contact = new MajikContact({
         id: contactA.id,
-        publicKey: {
-          type: "public",
-        } as any,
         fingerprint: contactA.fingerprint,
-        mlKey: contactA.mlKey,
+        keys: [{ id: "pq:ml-kem-768", publicKey: "a2Vt" }],
       });
 
-      await expect(contact.getAddress()).rejects.toThrow();
+      await expect(contact.getAddress()).rejects.toThrow("X25519");
     });
 
-    it("propagates the same failure through getDisplayName()", async () => {
+    it("propagates missing X25519 through getDisplayName()", async () => {
       const contact = new MajikContact({
         id: contactA.id,
-        publicKey: {
-          type: "public",
-        } as any,
         fingerprint: contactA.fingerprint,
-        mlKey: contactA.mlKey,
+        keys: [{ id: "pq:ml-kem-768", publicKey: "a2Vt" }],
       });
 
-      await expect(contact.getDisplayName()).rejects.toThrow();
+      await expect(contact.getDisplayName()).rejects.toThrow("X25519");
     });
   });
 
@@ -1048,17 +1043,14 @@ describe("MajikContact", () => {
       expect(card).not.toHaveProperty("updatedAt");
     });
 
-    it("fails when raw public-key bytes are unavailable", async () => {
+    it("fails when the contact has no X25519 key", async () => {
       const contact = new MajikContact({
         id: contactA.id,
-        publicKey: {
-          type: "public",
-        } as any,
         fingerprint: contactA.fingerprint,
-        mlKey: contactA.mlKey,
+        keys: [{ id: "pq:ml-kem-768", publicKey: "a2Vt" }],
       });
 
-      await expect(contact.toContactCard()).rejects.toThrow();
+      await expect(contact.toContactCard()).rejects.toThrow("X25519");
     });
   });
 
