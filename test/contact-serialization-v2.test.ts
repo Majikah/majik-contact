@@ -113,6 +113,20 @@ describe("versioned contact serialization", () => {
       expect(normalized.keys).toHaveLength(4);
       expect(normalizeSerializedMajikContact(normalized)).toEqual(normalized);
     });
+
+    it("returns detached metadata containers during V1 and V2 normalization", () => {
+      const legacy = createV1Contact();
+      const migrated = migrateMajikContactV1ToV2(legacy);
+
+      migrated.meta!.label = "Changed V1 copy";
+      expect(legacy.meta?.label).toBe("Alice");
+
+      const v2 = createV2Contact();
+      const normalized = normalizeSerializedMajikContact(v2);
+
+      normalized.meta!.label = "Changed V2 copy";
+      expect(v2.meta?.label).toBe("Alice");
+    });
   });
 
   describe("automatic V1/V2 parsing", () => {
