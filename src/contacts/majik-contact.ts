@@ -1146,10 +1146,9 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
       | SerializedMajikContactV2<TMeta>,
   ): MajikContact<TMeta> {
     const hasExplicitSchemaVersion =
-      !!serialized &&
-      typeof serialized === "object" &&
-      "schemaVersion" in serialized &&
-      (serialized as { schemaVersion?: unknown }).schemaVersion !== undefined;
+      isPlainDataRecord(serialized) &&
+      Object.getOwnPropertyDescriptor(serialized, "schemaVersion")?.value !==
+        undefined;
 
     try {
       const normalized = normalizeSerializedMajikContact(serialized);
@@ -1167,7 +1166,7 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
     } catch (err) {
       // Explicit versions should fail with their actionable version/validation
       // message instead of being mistaken for a legacy record.
-      if (hasExplicitSchemaVersion && err instanceof MajikContactError) {
+      if (err instanceof MajikContactError) {
         throw err;
       }
 
