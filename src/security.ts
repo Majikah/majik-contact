@@ -40,11 +40,10 @@ export function isPlainDataRecord(value: unknown): value is Record<string, unkno
 
 /** Ensures an array is dense, ordinary, and has no custom/accessor properties. */
 export function isDenseDataArray(value: unknown): value is unknown[] {
-  if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) {
-    return false;
-  }
+  if (!Array.isArray(value)) return false;
 
   try {
+    if (Object.getPrototypeOf(value) !== Array.prototype) return false;
     const keys = Reflect.ownKeys(value);
     if (keys.length !== value.length + 1 || !keys.includes("length")) return false;
 
@@ -79,6 +78,7 @@ export function assertBoundedIdentityString(
 }
 
 interface MetadataBudget {
+  nodes: number;
   properties: number;
   stringLength: number;
   active: WeakSet<object>;
@@ -91,6 +91,10 @@ function cloneMetadataValue(
   budget: MetadataBudget,
   insideArray = false,
 ): unknown {
+  budget.nodes += 1;
+  if (budget.nodes > SECURITY_LIMITS.maxMetadataNodes) {
+    throw new MajikContactError("Contact metadata exceeds the aggregate value-count limit");
+  }
   if (depth > SECURITY_LIMITS.maxMetadataDepth) {
     throw new MajikContactError(
       `Contact metadata exceeds maximum nesting depth at ${path}`,
@@ -207,6 +211,7 @@ export function cloneContactMetadata<TMeta>(
     "meta",
     0,
     {
+      nodes: 0,
       properties: 0,
       stringLength: 0,
       active: new WeakSet<object>(),
