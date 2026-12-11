@@ -333,13 +333,14 @@ describe("MajikContact", () => {
 
     it("preserves optional public signing keys", () => {
       const contact = createContact(undefined, {
-        edPublicKeyBase64: "ed-test",
-        mlDsaPublicKeyBase64: "mldsa-test",
+        edPublicKeyBase64: "ZWQtdGVzdA==",
+        mlDsaPublicKeyBase64: "bWxkc2EtdGVzdA==",
       });
 
-      expect(contact.edPublicKeyBase64).toBe("ed-test");
-
-      expect(contact.mlDsaPublicKeyBase64).toBe("mldsa-test");
+      expect(contact.edPublicKeyBase64).toBe("ZWQtdGVzdA==");
+      expect(contact.mlDsaPublicKeyBase64).toBe("bWxkc2EtdGVzdA==");
+      expect(contact.getPublicKeyBase64("classic:ed25519")).toBe("ZWQtdGVzdA==");
+      expect(contact.getPublicKeyBase64("pq:ml-dsa-87")).toBe("bWxkc2EtdGVzdA==");
     });
 
     it("normalizes omitted optional public signing keys to empty strings", () => {
@@ -570,12 +571,12 @@ describe("MajikContact", () => {
       }, "ML Key must be a non-empty string");
     });
 
-    it("accepts whitespace-only ML keys because validation does not trim", () => {
-      const contact = createContact(undefined, {
-        mlKey: "   ",
-      });
-
-      expect(contact.mlKey).toBe("   ");
+    it("rejects malformed Base64 in legacy ML keys before storing bytes", () => {
+      expectContactError(() => {
+        createContact(undefined, {
+          mlKey: "   ",
+        });
+      }, "canonical Base64");
     });
 
     it.each([
