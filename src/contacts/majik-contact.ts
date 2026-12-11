@@ -23,6 +23,14 @@ import {
   normalizeSerializedMajikContact,
 } from "../serialization.js";
 import { arrayToBase64, base64ToArrayBuffer, base64ToUint8Array } from "../utils.js";
+import { SECURITY_LIMITS } from "../security-limits.js";
+import {
+  assertBoundedIdentityString,
+  cloneContactMetadata,
+  estimateBase64DecodedBytes,
+  isDenseDataArray,
+  isPlainDataRecord,
+} from "../security.js";
 
 /* -------------------------------
  * MajikContact Class
@@ -213,6 +221,9 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
   constructor(
     data: MajikContactData<TMeta> | MajikContactDataV2<TMeta>,
   ) {
+    if (!isPlainDataRecord(data)) {
+      throw new MajikContactError("Contact input must be a plain data object");
+    }
     this.assertId(data.id);
     this.assertFingerprint(data.fingerprint);
 
@@ -243,13 +254,14 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
     this.fingerprint = data.fingerprint;
     this.majikah_registered = data.majikah_registered;
 
+    const suppliedMeta = cloneContactMetadata<TMeta>(data.meta);
     this.meta = {
       label: "",
       notes: "",
       blocked: false,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      ...data.meta,
+      ...suppliedMeta,
     } as TMeta;
   }
 
@@ -258,14 +270,22 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * Duplicate identifiers are rejected rather than silently overwritten.
    */
   private initializePublicKeys(entries: readonly ContactPublicKeyEntry[]): void {
-    if (!Array.isArray(entries)) {
+    if (!isDenseDataArray(entries)) {
       this.fail(
-        "Contact public keys must be provided as an array",
+        "Contact public keys must be provided as a dense array",
         "INVALID_PUBLIC_KEYS",
         "keys",
       );
     }
+    if (entries.length > SECURITY_LIMITS.maxPublicKeysPerContact) {
+      this.fail(
+        `Contact cannot contain more than ${SECURITY_LIMITS.maxPublicKeysPerContact} public keys`,
+        "TOO_MANY_PUBLIC_KEYS",
+        "keys",
+      );
+    }
 
+    let totalBytes = 0;
     for (const entry of entries) {
       if (!entry || typeof entry !== "object") {
         this.fail(
@@ -274,7 +294,22 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
           "keys",
         );
       }
+      if (!isPlainDataRecord(entry)) {
+        this.fail(
+          "Each contact public-key entry must be a plain data object",
+          "INVALID_PUBLIC_KEY_ENTRY",
+          "keys",
+        );
+      }
       this.validatePublicKeyBytes(entry.id, entry.publicKey);
+      totalBytes += entry.publicKey.byteLength;
+      if (totalBytes > SECURITY_LIMITS.maxTotalPublicKeyBytes) {
+        this.fail(
+          "Contact exceeds the aggregate public-key byte limit",
+          "PUBLIC_KEYS_TOO_LARGE",
+          "keys",
+        );
+      }
       if (this.#publicKeys.has(entry.id)) {
         this.fail(
           `Duplicate public-key identifier: ${entry.id}`,
@@ -307,6 +342,13 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
         "keys",
       );
     }
+    if (publicKey.byteLength > SECURITY_LIMITS.maxPublicKeyBytes) {
+      this.fail(
+        `Public key for ${id} exceeds the ${SECURITY_LIMITS.maxPublicKeyBytes}-byte limit`,
+        "PUBLIC_KEY_TOO_LARGE",
+        "keys",
+      );
+    }
   }
 
   /** Validate and decode a serialized Base64 key before storing it in memory. */
@@ -318,9 +360,14 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
         "keys",
       );
     }
-    if (typeof publicKeyBase64 !== "string" || publicKeyBase64.length === 0) {
+    if (
+      typeof publicKeyBase64 !== "string" ||
+      publicKeyBase64.length === 0 ||
+      publicKeyBase64.length > 4 * Math.ceil(SECURITY_LIMITS.maxPublicKeyBytes / 3) ||
+      estimateBase64DecodedBytes(publicKeyBase64) > SECURITY_LIMITS.maxPublicKeyBytes
+    ) {
       this.fail(
-        `Public key for ${id} must be a non-empty Base64 string`,
+        `Public key for ${id} must be a non-empty Base64 string within the size limit`,
         "INVALID_PUBLIC_KEY_VALUE",
         "keys",
       );
@@ -434,7 +481,11 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
   toExpectedSignerV2<TKeyId extends string>(
     algorithms: readonly TKeyId[],
   ): ContactExpectedSignerV2<TKeyId> {
-    if (!Array.isArray(algorithms) || algorithms.length === 0) {
+    if (
+      !isDenseDataArray(algorithms) ||
+      algorithms.length === 0 ||
+      algorithms.length > SECURITY_LIMITS.maxPublicKeysPerContact
+    ) {
       throw new MajikContactError(
         "At least one expected-signer algorithm identifier is required",
       );
@@ -506,6 +557,12 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    */
   setPublicKey(id: string, publicKey: Uint8Array): this {
     this.validatePublicKeyBytes(id, publicKey);
+    const existingBytes = this.#publicKeys.get(id)?.byteLength ?? 0;
+    const nextTotal =
+      this.getTotalPublicKeyBytes() - existingBytes + publicKey.byteLength;
+    if (nextTotal > SECURITY_LIMITS.maxTotalPublicKeyBytes) {
+      throw new MajikContactError("Contact exceeds the aggregate public-key byte limit");
+    }
     this.#publicKeys.set(id, publicKey.slice());
     return this;
   }
@@ -529,6 +586,13 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    *
    * @returns `true` when an entry was removed; otherwise `false`.
    */
+  /** @internal Returns the current aggregate key byte count. */
+  private getTotalPublicKeyBytes(): number {
+    let total = 0;
+    for (const key of this.#publicKeys.values()) total += key.byteLength;
+    return total;
+  }
+
   removePublicKey(id: string): boolean {
     if (typeof id !== "string" || !isContactKeyId(id)) {
       throw new MajikContactError(
@@ -617,8 +681,19 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * Thrown when the identifier is not a non-empty string.
    */
   protected assertId(id: string) {
-    if (!id || typeof id !== "string")
-      this.fail("Contact ID must be a non-empty string", "INVALID_ID", "id");
+    try {
+      assertBoundedIdentityString(
+        id,
+        "Contact ID",
+        SECURITY_LIMITS.maxContactIdLength,
+      );
+    } catch (error) {
+      this.fail(
+        error instanceof Error ? error.message : "Contact ID is invalid",
+        "INVALID_ID",
+        "id",
+      );
+    }
   }
 
   /**
@@ -630,8 +705,17 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * Thrown when the key is not a non-empty string.
    */
   protected assertMLKey(key: string) {
-    if (!key || typeof key !== "string")
-      this.fail("ML Key must be a non-empty string", "INVALID_ML_KEY", "mlKey");
+    if (
+      !key ||
+      typeof key !== "string" ||
+      key.length > 4 * Math.ceil(SECURITY_LIMITS.maxPublicKeyBytes / 3)
+    ) {
+      this.fail(
+        "ML Key must be a non-empty bounded Base64 string",
+        "INVALID_ML_KEY",
+        "mlKey",
+      );
+    }
   }
 
   /**
@@ -672,12 +756,19 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * Thrown when the fingerprint is not a non-empty string.
    */
   protected assertFingerprint(fingerprint: string) {
-    if (!fingerprint || typeof fingerprint !== "string")
+    try {
+      assertBoundedIdentityString(
+        fingerprint,
+        "Fingerprint",
+        SECURITY_LIMITS.maxFingerprintLength,
+      );
+    } catch (error) {
       this.fail(
-        "Fingerprint must be a non-empty string",
+        error instanceof Error ? error.message : "Fingerprint is invalid",
         "INVALID_FINGERPRINT",
         "fingerprint",
       );
+    }
   }
 
   /**
@@ -750,8 +841,12 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * ```
    */
   updateLabel(label: string): this {
-    if (typeof label !== "string")
-      throw new MajikContactError("Label must be a string");
+    if (
+      typeof label !== "string" ||
+      label.length > SECURITY_LIMITS.maxMetadataStringLength
+    ) {
+      throw new MajikContactError("Label must be a bounded string");
+    }
     this.meta.label = label;
     this.updateTimestamp();
     return this;
@@ -773,8 +868,12 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * ```
    */
   updateNotes(notes: string): this {
-    if (typeof notes !== "string")
-      throw new MajikContactError("Notes must be a string");
+    if (
+      typeof notes !== "string" ||
+      notes.length > SECURITY_LIMITS.maxMetadataStringLength
+    ) {
+      throw new MajikContactError("Notes must be a bounded string");
+    }
     this.meta.notes = notes;
     this.updateTimestamp();
     return this;
@@ -948,10 +1047,11 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * ```
    */
   async toContactCard(): Promise<MajikContactCardV2> {
+    const safeMeta = cloneContactMetadata<TMeta>(this.meta) ?? {};
     return normalizeMajikContactCard({
       schemaVersion: 2,
       id: this.id,
-      label: this.meta?.label || "",
+      label: safeMeta.label || "",
       fingerprint: this.fingerprint,
       keys: this.getPublicKeysBase64(),
       publicKey: this.getPublicKeyBase64(ContactKeyId.X25519) ?? "",
@@ -981,12 +1081,13 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * ```
    */
   async toJSON(): Promise<SerializedMajikContactV2<TMeta>> {
+    const safeMeta = cloneContactMetadata<TMeta>(this.meta) ?? {};
     return normalizeSerializedMajikContact({
       schemaVersion: 2,
       id: this.id,
       fingerprint: this.fingerprint,
       keys: this.getPublicKeysBase64(),
-      meta: { ...this.meta },
+      meta: safeMeta as TMeta,
       majikah_registered: this.majikah_registered,
       publicKeyBase64: this.getPublicKeyBase64(ContactKeyId.X25519) ?? "",
       mlKey: this.getPublicKeyBase64(ContactKeyId.ML_KEM_768) ?? "",
@@ -1087,6 +1188,13 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
     identityJSON: MajikMessageIdentityJSON,
   ): Promise<MajikContact<MajikContactMeta>> {
     try {
+      if (
+        typeof identityJSON?.public_key !== "string" ||
+        identityJSON.public_key.length >
+          4 * Math.ceil(SECURITY_LIMITS.maxPublicKeyBytes / 3)
+      ) {
+        throw new MajikContactError("Identity X25519 key exceeds the encoded size limit");
+      }
       const publicKeyRaw = new Uint8Array(
         base64ToArrayBuffer(identityJSON.public_key),
       );
