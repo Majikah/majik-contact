@@ -6,15 +6,20 @@ import { MajikContactError } from "../errors.js";
 import { ContactKeyId } from "../key-id.js";
 import {
   ContactPublicKeyEntry,
-  MajikContactCard,
+  MajikContactCardV2,
   MajikContactData,
   MajikContactDataV2,
   MajikContactMeta,
   MajikMessageIdentityJSON,
   MajikKeyAddress,
-  SerializedMajikContact,
+  SerializedMajikContactV1,
+  SerializedMajikContactV2,
   X25519RawKey,
 } from "../types.js";
+import {
+  normalizeMajikContactCard,
+  normalizeSerializedMajikContact,
+} from "../serialization.js";
 import { arrayToBase64, base64ToArrayBuffer } from "../utils.js";
 
 /* -------------------------------
@@ -786,16 +791,18 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * const card = await contact.toContactCard();
    * ```
    */
-  async toContactCard(): Promise<MajikContactCard> {
-    return {
+  async toContactCard(): Promise<MajikContactCardV2> {
+    return normalizeMajikContactCard({
+      schemaVersion: 2,
       id: this.id,
       label: this.meta?.label || "",
-      publicKey: await this.getAddress(),
       fingerprint: this.fingerprint,
-      mlKey: this.mlKey,
-      edPublicKeyBase64: this.edPublicKeyBase64,
-      mlDsaPublicKeyBase64: this.mlDsaPublicKeyBase64,
-    };
+      keys: this.getPublicKeys(),
+      publicKey: this.getPublicKey(ContactKeyId.X25519) ?? "",
+      mlKey: this.getPublicKey(ContactKeyId.ML_KEM_768) ?? "",
+      edPublicKeyBase64: this.getPublicKey(ContactKeyId.ED25519) ?? "",
+      mlDsaPublicKeyBase64: this.getPublicKey(ContactKeyId.ML_DSA_87) ?? "",
+    });
   }
 
   /**
@@ -812,17 +819,19 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * localStorage.setItem("contact", JSON.stringify(serialized));
    * ```
    */
-  async toJSON(): Promise<SerializedMajikContact> {
-    return {
+  async toJSON(): Promise<SerializedMajikContactV2<TMeta>> {
+    return normalizeSerializedMajikContact({
+      schemaVersion: 2,
       id: this.id,
       fingerprint: this.fingerprint,
+      keys: this.getPublicKeys(),
       meta: { ...this.meta },
-      publicKeyBase64: await this.getAddress(),
       majikah_registered: this.majikah_registered,
-      mlKey: this.mlKey,
-      edPublicKeyBase64: this.edPublicKeyBase64,
-      mlDsaPublicKeyBase64: this.mlDsaPublicKeyBase64,
-    };
+      publicKeyBase64: this.getPublicKey(ContactKeyId.X25519) ?? "",
+      mlKey: this.getPublicKey(ContactKeyId.ML_KEM_768) ?? "",
+      edPublicKeyBase64: this.getPublicKey(ContactKeyId.ED25519) ?? "",
+      mlDsaPublicKeyBase64: this.getPublicKey(ContactKeyId.ML_DSA_87) ?? "",
+    });
   }
 
   /**
@@ -847,24 +856,33 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * ```
    */
   static fromJSON<TMeta extends MajikContactMeta = MajikContactMeta>(
-    serialized: SerializedMajikContact<TMeta>,
+    serialized:
+      | SerializedMajikContactV1<TMeta>
+      | SerializedMajikContactV2<TMeta>,
   ): MajikContact<TMeta> {
+    const hasExplicitSchemaVersion =
+      !!serialized &&
+      typeof serialized === "object" &&
+      "schemaVersion" in serialized &&
+      (serialized as { schemaVersion?: unknown }).schemaVersion !== undefined;
+
     try {
-      const publicKeyRaw = new Uint8Array(
-        base64ToArrayBuffer(serialized.publicKeyBase64),
-      );
+      const normalized = normalizeSerializedMajikContact(serialized);
 
       return new MajikContact<TMeta>({
-        id: serialized.id,
-        fingerprint: serialized.fingerprint,
-        meta: serialized.meta,
-        publicKey: { raw: publicKeyRaw },
-        majikah_registered: serialized.majikah_registered,
-        mlKey: serialized.mlKey,
-        edPublicKeyBase64: serialized.edPublicKeyBase64,
-        mlDsaPublicKeyBase64: serialized.mlDsaPublicKeyBase64,
+        id: normalized.id,
+        fingerprint: normalized.fingerprint,
+        keys: normalized.keys,
+        meta: normalized.meta,
+        majikah_registered: normalized.majikah_registered,
       });
     } catch (err) {
+      // Explicit versions should fail with their actionable version/validation
+      // message instead of being mistaken for a legacy record.
+      if (hasExplicitSchemaVersion && err instanceof MajikContactError) {
+        throw err;
+      }
+
       throw new MajikContactError("Failed to deserialize MajikContact", err);
     }
   }
