@@ -180,7 +180,8 @@ function buildLegacyEntries(
   for (const [id, field] of aliases) {
     const raw = value[field];
 
-    if (raw === undefined && field !== "publicKeyBase64" && field !== "publicKey" && field !== "mlKey") {
+    const required = field === "publicKeyBase64" || field === "publicKey" || field === "mlKey";
+    if ((raw === undefined || raw === "") && !required) {
       continue;
     }
     if (typeof raw !== "string" || raw.length === 0) {
@@ -216,7 +217,7 @@ export function migrateMajikContactV1ToV2<
   if (!isRecord(serialized)) {
     throw new MajikContactError("V1 serialized contact must be an object");
   }
-  if (serialized.schemaVersion !== undefined) {
+  if ((serialized as unknown as Record<string, unknown>).schemaVersion !== undefined) {
     throw new MajikContactError(
       "V1 migration requires an unversioned contact record",
     );
@@ -269,15 +270,15 @@ export function normalizeSerializedMajikContact<
     throw new MajikContactError("Serialized contact must be an object");
   }
 
-  if (serialized.schemaVersion === undefined) {
+  if ((serialized as unknown as Record<string, unknown>).schemaVersion === undefined) {
     return migrateMajikContactV1ToV2(
       serialized as unknown as SerializedMajikContactV1<TMeta>,
     );
   }
 
-  if (serialized.schemaVersion !== 2) {
+  if ((serialized as unknown as Record<string, unknown>).schemaVersion !== 2) {
     throw new MajikContactError(
-      `Unsupported MajikContact schemaVersion: ${String(serialized.schemaVersion)}`,
+      `Unsupported MajikContact schemaVersion: ${String((serialized as unknown as Record<string, unknown>).schemaVersion)}`,
     );
   }
 
@@ -318,7 +319,7 @@ export function migrateMajikContactCardV1ToV2(
   if (!isRecord(card)) {
     throw new MajikContactError("V1 contact card must be an object");
   }
-  if (card.schemaVersion !== undefined) {
+  if ((card as unknown as Record<string, unknown>).schemaVersion !== undefined) {
     throw new MajikContactError(
       "V1 card migration requires an unversioned contact card",
     );
@@ -364,15 +365,15 @@ export function normalizeMajikContactCard(
     throw new MajikContactError("Contact card must be an object");
   }
 
-  if (card.schemaVersion === undefined) {
+  if ((card as unknown as Record<string, unknown>).schemaVersion === undefined) {
     return migrateMajikContactCardV1ToV2(
       card as unknown as MajikContactCardV1,
     );
   }
 
-  if (card.schemaVersion !== 2) {
+  if ((card as unknown as Record<string, unknown>).schemaVersion !== 2) {
     throw new MajikContactError(
-      `Unsupported MajikContactCard schemaVersion: ${String(card.schemaVersion)}`,
+      `Unsupported MajikContactCard schemaVersion: ${String((card as unknown as Record<string, unknown>).schemaVersion)}`,
     );
   }
   if (typeof card.id !== "string" || card.id.length === 0) {
