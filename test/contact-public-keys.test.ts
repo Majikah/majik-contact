@@ -23,6 +23,39 @@ describe("algorithm-indexed contact public keys", () => {
     expect(ContactKeyId.ED25519).toBe("classic:ed25519");
     expect(ContactKeyId.ML_KEM_768).toBe("pq:ml-kem-768");
     expect(ContactKeyId.ML_DSA_87).toBe("pq:ml-dsa-87");
+    expect(Object.values(ContactKeyId)).toEqual([
+      "classic:x25519",
+      "classic:ed25519",
+      "pq:ml-kem-512",
+      "pq:ml-kem-768",
+      "pq:ml-kem-1024",
+      "pq:hqc-128",
+      "pq:hqc-192",
+      "pq:hqc-256",
+      "pq:ml-dsa-44",
+      "pq:ml-dsa-65",
+      "pq:ml-dsa-87",
+      "pq:slh-dsa-sha2-128s",
+      "pq:slh-dsa-sha2-128f",
+      "pq:slh-dsa-sha2-192s",
+      "pq:slh-dsa-sha2-192f",
+      "pq:slh-dsa-sha2-256s",
+      "pq:slh-dsa-sha2-256f",
+      "pq:slh-dsa-shake-128s",
+      "pq:slh-dsa-shake-128f",
+      "pq:slh-dsa-shake-192s",
+      "pq:slh-dsa-shake-192f",
+      "pq:slh-dsa-shake-256s",
+      "pq:slh-dsa-shake-256f",
+      "pq:falcon-512",
+      "pq:falcon-1024",
+      "pq:fn-dsa-512",
+      "pq:fn-dsa-1024",
+      "pq:lms",
+      "web3:btc",
+      "web3:eth",
+      "web3:sol",
+    ]);
     expect(Object.isFrozen(ContactKeyId)).toBe(true);
   });
 
@@ -147,7 +180,7 @@ describe("algorithm-indexed contact public keys", () => {
     ).toThrow(MajikContactError);
   });
 
-  it("rejects malformed identifiers and empty key values", () => {
+  it("rejects malformed identifiers, empty keys, and non-canonical Base64", () => {
     expect(() =>
       createContact([{ id: "not-namespaced", publicKey: "a2V5" }]),
     ).toThrow("namespaced");
@@ -156,6 +189,10 @@ describe("algorithm-indexed contact public keys", () => {
       createContact([{ id: "pq:empty-key", publicKey: "" }]),
     ).toThrow("non-empty");
 
+    expect(() =>
+      createContact([{ id: "pq:invalid-base64", publicKey: "not base64!" }]),
+    ).toThrow("canonical Base64");
+
     const contact = createContact();
     expect(() => contact.setPublicKey("not-namespaced", "a2V5")).toThrow(
       "namespaced",
@@ -163,6 +200,9 @@ describe("algorithm-indexed contact public keys", () => {
     expect(() => contact.setPublicKey("pq:empty-key", "")).toThrow(
       "non-empty",
     );
+    expect(() =>
+      contact.setPublicKey("pq:invalid-base64", "not base64!"),
+    ).toThrow("canonical Base64");
   });
 
   it("keeps identity identifiers stable when keys are updated or removed", async () => {
