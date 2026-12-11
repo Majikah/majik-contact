@@ -28,6 +28,17 @@ function isContactKeyId(value: string): boolean {
   return value.length <= 128 && CONTACT_KEY_ID_PATTERN.test(value);
 }
 
+/** Returns true only for non-empty canonical RFC 4648 Base64 strings. */
+function isCanonicalBase64(value: string): boolean {
+  try {
+    if (value.length === 0) return false;
+    const bytes = new Uint8Array(base64ToArrayBuffer(value));
+    return bytes.byteLength > 0 && arrayToBase64(bytes) === value;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Represents a cryptographic contact identity.
  *
@@ -259,12 +270,18 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
 
   /** Add one already-validated key while adapting legacy constructor data. */
   private addInitialPublicKey(id: string, publicKey: string): void {
-    this.validatePublicKeyEntry(id, publicKey);
+    // Older consumers supplied arbitrary string values in optional legacy
+    // fields. Preserve those values through the compatibility adapter.
+    this.validatePublicKeyEntry(id, publicKey, false);
     this.#publicKeys.set(id, publicKey);
   }
 
   /** Validate the identifier and encoded public-key value without assuming an algorithm. */
-  private validatePublicKeyEntry(id: string, publicKey: string): void {
+  private validatePublicKeyEntry(
+    id: string,
+    publicKey: string,
+    validateEncoding = true,
+  ): void {
     if (typeof id !== "string" || !isContactKeyId(id)) {
       this.fail(
         "Public-key identifier must be a valid namespaced string",
@@ -276,6 +293,13 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
       this.fail(
         `Public key for ${id} must be a non-empty Base64 string`,
         "INVALID_PUBLIC_KEY_VALUE",
+        "keys",
+      );
+    }
+    if (validateEncoding && !isCanonicalBase64(publicKey)) {
+      this.fail(
+        `Public key for ${id} must be canonical Base64`,
+        "INVALID_PUBLIC_KEY_ENCODING",
         "keys",
       );
     }
