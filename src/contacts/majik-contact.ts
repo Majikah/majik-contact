@@ -134,7 +134,7 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
   /**
    * Legacy Base64 ML-KEM-768 public-key accessor.
    *
-   * @deprecated Use `getPublicKey(ContactKeyId.ML_KEM_768)`.
+   * @deprecated Use `getPublicKeyBase64(ContactKeyId.ML_KEM_768)`.
    */
   get mlKey(): string {
     return this.getPublicKeyBase64(ContactKeyId.ML_KEM_768) ?? "";
@@ -143,7 +143,7 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
   /**
    * Legacy Base64 Ed25519 public-key accessor.
    *
-   * @deprecated Use `getPublicKey(ContactKeyId.ED25519)`.
+   * @deprecated Use `getPublicKeyBase64(ContactKeyId.ED25519)`.
    */
   get edPublicKeyBase64(): string {
     return this.getPublicKeyBase64(ContactKeyId.ED25519) ?? "";
@@ -152,7 +152,7 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
   /**
    * Legacy Base64 ML-DSA-87 public-key accessor.
    *
-   * @deprecated Use `getPublicKey(ContactKeyId.ML_DSA_87)`.
+   * @deprecated Use `getPublicKeyBase64(ContactKeyId.ML_DSA_87)`.
    */
   get mlDsaPublicKeyBase64(): string {
     return this.getPublicKeyBase64(ContactKeyId.ML_DSA_87) ?? "";
