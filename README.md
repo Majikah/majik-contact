@@ -1,213 +1,221 @@
 # Majik Contact
 
-[![Developed by Zelijah](https://img.shields.io/badge/Developed%20by-Zelijah-red?logo=github&logoColor=white&style=for-the-badge)](https://thezelijah.world) ![GitHub Sponsors](https://img.shields.io/github/sponsors/jedlsf?style=for-the-badge&label=Sponsors&link=https%3A%2F%2Fgithub.com%2Fsponsors%2Fjedlsf)
+A lightweight, versioned contact and public-identity model for the Majikah ecosystem and other applications that need to represent cryptographic identities.
 
-A lightweight, cryptographically secure contact model for building zero-trust, end-to-end encrypted systems.
+`@majikah/majik-contact` stores an identity ID, fingerprint, metadata, and an extensible collection of public keys indexed by namespaced algorithm identifiers. It can represent classical, post-quantum, hybrid, and future key identifiers without implementing the cryptographic operations itself.
 
-@majikah/majik-contact provides a structured way to represent identities using public keys, fingerprints, and post-quantum–ready cryptography (ML-KEM, ML-DSA). It is designed for use within the Majikah ecosystem and other decentralized messaging applications.
+[![npm](https://img.shields.io/npm/v/@majikah/majik-contact)](https://www.npmjs.com/package/@majikah/majik-contact) ![npm downloads](https://img.shields.io/npm/dm/@majikah/majik-contact) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) ![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue)
 
-![npm](https://img.shields.io/npm/v/@majikah/majik-contact) ![npm downloads](https://img.shields.io/npm/dm/@majikah/majik-contact) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) ![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue)
+## Contents
 
----
-
-- [Majik Contact](#majik-contact)
-  - [Features](#features)
-    - [Individual Contacts (MajikContact)](#individual-contacts-majikcontact)
-    - [Contact Groups (MajikContactGroup)](#contact-groups-majikcontactgroup)
-  - [Installation](#installation)
-  - [Usage](#usage)
-    - [Managing Individual Contacts](#managing-individual-contacts)
-    - [Managing Individual Contacts](#managing-individual-contacts-1)
-    - [Organizing Contacts into Groups](#organizing-contacts-into-groups)
-    - [Advanced Group Operations](#advanced-group-operations)
-  - [Related Projects](#related-projects)
-    - [Majik Signature](#majik-signature)
-    - [Majik Key](#majik-key)
-    - [Majik Envelope](#majik-envelope)
-    - [Majik Message](#majik-message)
-  - [Contributing](#contributing)
-  - [License](#license)
-  - [Author](#author)
-  - [Contact](#contact)
-
----
+- [Features](#features)
+- [Installation](#installation)
+- [Create a V2 contact](#create-a-v2-contact)
+- [Manage public keys](#manage-public-keys)
+- [Serialize and restore contacts](#serialize-and-restore-contacts)
+- [Legacy compatibility](#legacy-compatibility)
+- [Majik Message identity adapter](#majik-message-identity-adapter)
+- [Contact groups](#contact-groups)
+- [Migration and API reference](#migration-and-api-reference)
+- [Related projects](#related-projects)
 
 ## Features
 
-### Individual Contacts (MajikContact)
-- **Key-Based Identity:** Uses public keys instead of usernames for identity verification.
-- **Post-Quantum Ready:** Built-in support for ML-KEM and ML-DSA standards.
-- **Hybrid Key Support:** Handles both WebCrypto CryptoKey objects and raw Uint8Array fallbacks.
-- **Status Tracking:** Native support for blocking/unblocking and Majikah registration status.
+- **Algorithm-indexed keys:** one canonical `keys` collection using `{ id, publicKey }` entries.
+- **Versioned serialization:** V2 records are emitted with `schemaVersion: 2`; legacy unversioned V1 records remain readable.
+- **Forward compatibility:** unknown, well-formed namespaced identifiers are preserved.
+- **Hybrid and post-quantum representation:** store multiple classical and post-quantum public keys on the same contact.
+- **Compatibility adapters:** the legacy constructor, positional factory, accessors, JSON aliases, contact-card aliases, and address helper remain available.
+- **Contact organization:** manage contact groups, system groups, metadata, and membership set operations.
 
-### Contact Groups (MajikContactGroup)
-- **Organization:** Group identities by custom labels or system-reserved types (e.g., Favorites, Blocked).
-- **Set Operations:** Advanced membership logic including group Merging (union) and Intersection.
-- **Rich Metadata:** Supports descriptions and base64-normalized photo storage.
-- **Serialization:** Full JSON support for persistence in local storage or databases.
-
-
----
+Contact stores public information only. It does not generate keys, sign, verify, perform key encapsulation, or determine whether a public key is trusted or suitable for an operation. Those decisions belong to the cryptographic and trust layers.
 
 ## Installation
 
 ```bash
-# Using npm
 npm install @majikah/majik-contact
-
 ```
 
----
+## Create a V2 contact
 
-## Usage
+New integrations should use the algorithm-indexed constructor or object-based factory. Public keys are Base64-encoded byte strings; Contact validates canonical Base64 but does not impose algorithm-specific key sizes.
 
-### Managing Individual Contacts
-The `MajikContact` class encapsulates identity data and cryptographic public keys.
+```ts
+import {
+  ContactKeyId,
+  MajikContact,
+} from "@majikah/majik-contact";
 
-```bash
+const contact = MajikContact.create({
+  id: "alice",
+  fingerprint: "existing-identity-fingerprint",
+  keys: [
+    { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBase64 },
+    { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBase64 },
+    { id: ContactKeyId.ED25519, publicKey: ed25519PublicKeyBase64 },
+    { id: ContactKeyId.ML_DSA_87, publicKey: mlDsa87PublicKeyBase64 },
+  ],
+  meta: {
+    label: "Alice",
+    notes: "Met at the conference",
+  },
+});
 
-import { MajikContact } from '@majikah/majik-contact';
-
-const contact = MajikContact.create(
-  "user-uuid",
-  publicKey, // X25519RawKey { raw: Uint8Array }
-  "ml-kem-public-key-string",
-  "fingerprint-string",
-  { label: "Alice", notes: "Met at the conference" }
-);
-
-// Update details
 contact.updateLabel("Alice (Lead Engineer)");
 contact.block();
-
-
 ```
 
----
+The example variables above should contain the actual Base64-encoded public-key bytes for each algorithm. Do not use placeholder labels or arbitrary strings as key material.
 
+## Manage public keys
 
-### Managing Individual Contacts
-The `MajikContact` class encapsulates identity data and cryptographic public keys.
+The key collection is the single source of truth. The API supports lookup, listing, byte access, existence checks, replacement, and removal.
 
-```bash
+```ts
+import { ContactKeyId } from "@majikah/majik-contact";
 
-import { MajikContact } from '@majikah/majik-contact';
+const encoded = contact.getPublicKey(ContactKeyId.ML_DSA_87);
+const entries = contact.getPublicKeys();
+const bytes = contact.getPublicKeyBytes(ContactKeyId.ML_DSA_87);
 
-const contact = MajikContact.create(
-  "user-uuid",
-  publicKey, // CryptoKey or { raw: Uint8Array }
-  "ml-kem-public-key-string",
-  "fingerprint-string",
-  { label: "Alice", notes: "Met at the conference" }
+const hasX25519 = contact.hasPublicKey(ContactKeyId.X25519);
+
+// Add a key or replace the existing entry with the same identifier.
+contact.setPublicKey(ContactKeyId.ML_DSA_65, mlDsa65PublicKeyBase64);
+
+// Removing one key does not change the contact ID or fingerprint.
+contact.removePublicKey(ContactKeyId.ML_DSA_65);
+```
+
+`getPublicKeys()` returns a deterministically sorted defensive copy. `getPublicKeyBytes()` returns a fresh byte array. Unknown identifiers are accepted when they follow the namespaced identifier syntax, allowing older Contact versions to preserve future key types.
+
+## Serialize and restore contacts
+
+`toJSON()` emits V2. `fromJSON()` automatically detects unversioned V1 or explicit V2 input and creates the same `MajikContact` runtime class.
+
+```ts
+const serialized = await contact.toJSON();
+
+// Persist the object as JSON in your chosen storage.
+const stored = JSON.stringify(serialized);
+
+// Restore it later. V1 legacy records are accepted as well.
+const restored = MajikContact.fromJSON(JSON.parse(stored));
+
+console.log(serialized.schemaVersion); // 2
+console.log(serialized.keys);          // canonical algorithm-indexed keys
+```
+
+V2 retains the historical flat aliases (`publicKeyBase64`, `mlKey`, `edPublicKeyBase64`, and `mlDsaPublicKeyBase64`) during the compatibility window. These values are derived from `keys`; a V2 record whose aliases disagree with its canonical key entries is rejected.
+
+For a shareable card:
+
+```ts
+const card = await contact.toContactCard();
+
+console.log(card.schemaVersion); // 2
+console.log(card.keys);          // public keys only
+```
+
+A V2 contact/card can represent a key set without X25519. In that case the legacy X25519 alias is an empty string. `getAddress()` and the legacy `publicKey` accessor still require an X25519 entry and throw a clear error when it is absent.
+
+## Legacy compatibility
+
+The following APIs remain available for existing integrations:
+
+- The legacy `MajikContactData` constructor shape.
+- The positional `MajikContact.create(id, publicKey, mlKey, fingerprint, meta, edPublicKeyBase64, mlDsaPublicKeyBase64)` factory.
+- The `publicKey`, `mlKey`, `edPublicKeyBase64`, and `mlDsaPublicKeyBase64` accessors.
+- `getAddress()`, `fromJSON()`, `toJSON()`, and `toContactCard()`.
+- The historical `SerializedMajikContact` and `MajikContactCard` type names.
+
+The old constructor and positional factory use an `X25519RawKey` object containing raw `Uint8Array` bytes. A live WebCrypto `CryptoKey` object is not a portable Contact key and is not accepted by this adapter. The old fixed-field properties are deprecated; new code should use `ContactKeyId` and the indexed key methods.
+
+```ts
+// Compatibility example: retained for existing applications.
+// Prefer the V2 object-based factory shown above.
+const legacyContact = MajikContact.create(
+  "alice",
+  { raw: x25519PublicKeyBytes },
+  mlKem768PublicKeyBase64,
+  "existing-identity-fingerprint",
+  { label: "Alice" },
+  ed25519PublicKeyBase64,
+  mlDsa87PublicKeyBase64,
 );
 
-// Update details
-contact.updateLabel("Alice (Lead Engineer)");
-contact.block();
-
-
+// Deprecated accessors still project values from the indexed collection.
+const oldAddress = await legacyContact.getAddress();
+const oldMlKey = legacyContact.mlKey;
 ```
 
+The legacy names `SerializedMajikContact` and `MajikContactCard` continue to describe the V1 shape so existing source code remains compatible. Use `SerializedMajikContactV1`, `SerializedMajikContactV2`, `MajikContactCardV1`, and `MajikContactCardV2` when a version-specific type is required. V2 serialization results remain structurally assignable to the legacy V1 types because the old fields are still present.
 
-### Organizing Contacts into Groups
-The `MajikContactGroup` class manages collections of contact IDs with built-in validation.
+See [MIGRATION_GUIDE.md](./MIGRATION_GUIDE.md) for field mappings, stored-record migration, and rollout guidance.
 
-```bash
+## Majik Message identity adapter
 
-import { MajikContactGroup } from '@majikah/majik-contact';
+`MajikContact.fromIdentityJSON()` imports a `MajikMessageIdentityJSON` payload using its established mapping:
 
-// Create a custom group and add members
-const team = MajikContactGroup.create('group-id', 'Engineering');
+| Majik Message field | Contact representation |
+| --- | --- |
+| `id` | Contact `id` and `fingerprint` |
+| `public_key` | `classic:x25519` |
+| `ml_key` | `pq:ml-kem-768` |
+| `label` | `meta.label` |
+| `timestamp` | `meta.createdAt` and `meta.updatedAt` |
+| `restricted` | `meta.blocked` |
+
+The imported contact is marked Majikah-registered. This adapter is intentionally a projection: `user_id`, `phash`, and signing-key material are not imported. The adapter does not infer or derive any additional keys.
+
+## Contact groups
+
+`MajikContactGroup` remains a separate model for organizing contact IDs. Its membership, system groups, metadata, JSON serialization, and set operations are unchanged by the V2 contact-key migration.
+
+```ts
+import { MajikContactGroup } from "@majikah/majik-contact";
+
+const team = MajikContactGroup.create("engineering", "Engineering");
 team.addMember(contact.id);
 
-// Use System Groups
-const blockedList = MajikContactGroup.createBlocked();
-blockedList.addMember(contact.id);
+const blocked = MajikContactGroup.createBlocked();
+blocked.addMember(contact.id);
 
-
-```
-
-### Advanced Group Operations
-Perform set operations to derive new groups without manual ID management.
-
-```bash
-
-import { MajikContactGroup } from '@majikah/majik-contact';
-
-// Intersection: Find contacts present in BOTH groups
-const priorityContacts = MajikContactGroup.intersect([team, favorites], {
-  name: "Priority Engineers"
+const allContacts = MajikContactGroup.merge([team, designGroup], {
+  name: "All Staff",
 });
 
-// Union: Combine multiple groups into one
-const allStaff = MajikContactGroup.merge([team, designGroup], {
-  name: "All Staff"
+const shared = MajikContactGroup.intersect([team, securityGroup], {
+  name: "Shared Team",
 });
-
-
 ```
 
+## Migration and API reference
 
+- [V1 to V2 migration guide](./MIGRATION_GUIDE.md)
+- [Crypto-agile migration roadmap](./MIGRATION_PLAN.md)
+- [TypeScript API declarations](./src/index.ts)
 
+## Related projects
 
----
-
-
-## Related Projects
-
-### [Majik Signature](https://www.npmjs.com/package/@majikah/majik-signature)
-Hybrid post-quantum content signing
-
-[Read Docs](https://majikah.solutions/products/majik-signature/docs) · [Microsoft Store](https://apps.microsoft.com/detail/9pl9g3xzvd1x)
-
-[![Majik Message Microsoft App Store](https://get.microsoft.com/images/en-us%20light.svg)](https://apps.microsoft.com/detail/9pl9g3xzvd1x)
-
-
-
-### [Majik Key](https://www.npmjs.com/package/@majikah/majik-key)
-Seed phrase account library — required peer dependency for signing and encryption.
-
-[Read More Information](https://majikah.solutions/sdk/majik-key)
-
-### [Majik Envelope](https://www.npmjs.com/package/@majikah/majik-envelope)
-Post-quantum group encryption — used to encrypt and share private personal info.
-
-[Read More Information](https://majikah.solutions/sdk/majik-envelope)
-
-### [Majik Message](https://message.majikah.solutions)
-Secure messaging platform using Majik Keys and Majik Signatures for identity-bound communication.
-
-[Read Docs](https://majikah.solutions/products/majik-message/docs) · [Microsoft Store](https://apps.microsoft.com/detail/9pmjgvzzjspn)
-
-[![Majik Message Microsoft App Store](https://get.microsoft.com/images/en-us%20light.svg)](https://apps.microsoft.com/detail/9pmjgvzzjspn)
-
-
-
----
+- [Majik Signature](https://www.npmjs.com/package/@majikah/majik-signature) — hybrid content signing.
+- [Majik Key](https://www.npmjs.com/package/@majikah/majik-key) — cryptographic identity and key management.
+- [Majik Envelope](https://www.npmjs.com/package/@majikah/majik-envelope) — post-quantum group encryption.
+- [Majik Message](https://message.majikah.solutions) — secure messaging platform.
 
 ## Contributing
 
-If you want to contribute or help extend support, reach out via email. All contributions are welcome!
-
----
+Issues and contributions are welcome. See the repository's issue tracker and pull-request history for the active migration work.
 
 ## License
 
 [Apache-2.0](LICENSE) — free for personal and commercial use.
 
----
-
 ## Author
 
 Developed by **Josef Elijah Fabian (Zelijah)** | [Majikah Solutions OPC](https://majikah.solutions/about)
 
-**Developer**: Josef Elijah Fabian  
-**GitHub**: [https://github.com/jedlsf](https://github.com/jedlsf)  
-**Project Repository**: [https://github.com/Majikah/majik-contact](https://github.com/Majikah/majik-contact)
-
----
-
-## Contact
-
-- **Business Email**: [business@thezelijah.world](mailto:business@thezelijah.world)
-- **Official Website**: [https://www.thezelijah.world](https://www.thezelijah.world)
+- GitHub: [jedlsf](https://github.com/jedlsf)
+- Repository: [Majikah/majik-contact](https://github.com/Majikah/majik-contact)
+- Business email: [business@thezelijah.world](mailto:business@thezelijah.world)
+- Website: [thezelijah.world](https://www.thezelijah.world)
