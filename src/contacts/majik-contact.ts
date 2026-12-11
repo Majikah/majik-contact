@@ -78,10 +78,10 @@ function isCanonicalBase64(value: string): boolean {
  *   id: "user-uuid",
  *   fingerprint: "existing-identity-fingerprint",
  *   keys: [
- *     { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBase64 },
- *     { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBase64 },
- *     { id: ContactKeyId.ED25519, publicKey: ed25519PublicKeyBase64 },
- *     { id: ContactKeyId.ML_DSA_87, publicKey: mlDsa87PublicKeyBase64 },
+ *     { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBytes },
+ *     { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBytes },
+ *     { id: ContactKeyId.ED25519, publicKey: ed25519PublicKeyBytes },
+ *     { id: ContactKeyId.ML_DSA_87, publicKey: mlDsa87PublicKeyBytes },
  *   ],
  *   meta: { label: "Alice", notes: "Met at the conference" },
  * });
@@ -197,12 +197,12 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * ```ts
    * const contact = new MajikContact({
    *   id: "user-uuid",
-   *   publicKey,
-   *   mlKey: "ml-kem-public-key",
    *   fingerprint: "fingerprint",
-   *   meta: {
-   *     label: "Alice",
-   *   },
+   *   keys: [
+   *     { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBytes },
+   *     { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBytes },
+   *   ],
+   *   meta: { label: "Alice" },
    * });
    * ```
    */
