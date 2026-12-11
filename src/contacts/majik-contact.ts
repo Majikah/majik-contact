@@ -250,6 +250,13 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
       }
     }
 
+    if (
+      data.majikah_registered !== undefined &&
+      typeof data.majikah_registered !== "boolean"
+    ) {
+      throw new MajikContactError("Majikah registration status must be a boolean");
+    }
+
     this.id = data.id;
     this.fingerprint = data.fingerprint;
     this.majikah_registered = data.majikah_registered;
@@ -1203,6 +1210,11 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
     identityJSON: MajikMessageIdentityJSON,
   ): Promise<MajikContact<MajikContactMeta>> {
     try {
+      if (!isPlainDataRecord(identityJSON)) {
+        throw new MajikContactError(
+          "Majik Message identity must be a plain data object",
+        );
+      }
       if (
         typeof identityJSON?.public_key !== "string" ||
         identityJSON.public_key.length >
