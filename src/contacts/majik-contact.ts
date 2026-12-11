@@ -52,9 +52,10 @@ function isCanonicalBase64(value: string): boolean {
  * status.
  *
  * A contact is identified by its application-level `id`, public-key
- * fingerprint, and cryptographic public keys. The model also supports
- * post-quantum key material through the `mlKey`, `mlDsaPublicKeyBase64`, and
- * related fields used by the wider Majikah ecosystem.
+ * fingerprint, and an algorithm-indexed collection of public keys. Known and
+ * future namespaced key identifiers can be represented without changing the
+ * contact model. Contact stores public-key material; it does not implement
+ * cryptographic operations or validate whether a stored key is trusted.
  *
  * @typeParam TMeta - Metadata shape associated with the contact. It must extend
  * {@link MajikContactMeta} and may contain additional application-specific
@@ -69,21 +70,22 @@ function isCanonicalBase64(value: string): boolean {
  *
  * @example
  * ```ts
- * const contact = MajikContact.create(
- *   "user-uuid",
- *   publicKey,
- *   "ml-kem-public-key",
- *   "fingerprint",
- *   {
- *     label: "Alice",
- *     notes: "Met at the conference",
- *   },
- * );
+ * import { ContactKeyId, MajikContact } from "@majikah/majik-contact";
+ *
+ * const contact = new MajikContact({
+ *   id: "user-uuid",
+ *   fingerprint: "existing-identity-fingerprint",
+ *   keys: [
+ *     { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBase64 },
+ *     { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBase64 },
+ *     { id: ContactKeyId.ED25519, publicKey: ed25519PublicKeyBase64 },
+ *     { id: ContactKeyId.ML_DSA_87, publicKey: mlDsa87PublicKeyBase64 },
+ *   ],
+ *   meta: { label: "Alice", notes: "Met at the conference" },
+ * });
  *
  * contact.updateLabel("Alice (Lead Engineer)");
  * contact.block();
- *
- * console.log(contact.isBlocked()); // true
  * ```
  */
 export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
@@ -179,10 +181,15 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    *
    * Metadata defaults are applied automatically for omitted fields.
    *
-   * @param data - Contact identity, cryptographic key material, and metadata.
+   * @param data - Algorithm-indexed V2 data or the legacy fixed-field V1 constructor data.
    *
    * @throws {@link MajikContactError}
-   * Thrown when the contact ID, public key, ML key, or fingerprint is invalid.
+   * Thrown when identity fields or supplied public-key entries are invalid.
+   *
+   * @remarks
+   * The legacy {@link MajikContactData} constructor path remains available for
+   * Majik Key and existing applications. New code should pass
+   * {@link MajikContactDataV2}.
    *
    * @example
    * ```ts
@@ -784,7 +791,13 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * The returned card contains the public identity material and display label,
    * but does not include mutable metadata such as notes or timestamps.
    *
-   * @returns A normalized {@link MajikContactCard} representation.
+   * @returns A normalized {@link MajikContactCardV2} representation.
+   *
+   * @remarks
+   * The V2 card contains the canonical `keys` array and dual-writes the
+   * historical flat aliases. When X25519 is absent, the legacy `publicKey`
+   * alias is an empty string; use `getAddress()` when an X25519 address is
+   * specifically required.
    *
    * @example
    * ```ts
@@ -811,7 +824,12 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * The serialized representation includes identity material, metadata,
    * registration state, and supported public keys.
    *
-   * @returns A serialized {@link SerializedMajikContact} representation.
+   * @returns A {@link SerializedMajikContactV2} representation.
+   *
+   * @remarks
+   * This method remains asynchronous for API compatibility. It always emits
+   * schema version 2 and includes the legacy fixed-field aliases during the
+   * migration compatibility window.
    *
    * @example
    * ```ts
@@ -835,10 +853,11 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
   }
 
   /**
-   * Reconstructs a {@link MajikContact} from its serialized representation.
+   * Reconstructs a {@link MajikContact} from a V1 or V2 serialized record.
    *
-   * The stored Base64 public key is decoded back into raw key bytes before the
-   * contact is recreated.
+   * Unversioned legacy V1 records are mapped to the canonical key collection.
+   * Explicit V2 records are validated and normalized before construction.
+   * Both versions produce the same version-neutral runtime class.
    *
    * @typeParam TMeta - Metadata shape contained in the serialized contact.
    *
@@ -903,8 +922,15 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * valid contact.
    *
    * @remarks
-   * Contacts created through this adapter are marked as Majikah-registered,
-   * and the identity `id` is used as the contact fingerprint.
+   * This is a deliberate projection, not a lossless conversion of every
+   * `MajikMessageIdentityJSON` field:
+   * - `id` is used for both the Contact `id` and `fingerprint`.
+   * - `public_key` maps to `classic:x25519`; `ml_key` maps to
+   *   `pq:ml-kem-768`.
+   * - `label`, `timestamp`, and `restricted` map to Contact metadata.
+   * - The result is marked Majikah-registered.
+   * - `user_id`, `phash`, and any signing-key material are not imported
+   *   because they have no corresponding fields in this identity adapter.
    *
    * @example
    * ```ts
