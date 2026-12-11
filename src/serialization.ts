@@ -223,11 +223,12 @@ export function migrateMajikContactV1ToV2<
     );
   }
 
-  assertIdentityFields(serialized, "V1 contact");
-  assertMetadataAndRegistration(serialized, "V1 contact");
+  const legacy = serialized as unknown as Record<string, unknown>;
+  assertIdentityFields(legacy, "V1 contact");
+  assertMetadataAndRegistration(legacy, "V1 contact");
 
   const keys = buildLegacyEntries(
-    serialized,
+    legacy,
     LEGACY_KEY_ALIASES,
     "V1 contact",
   );
@@ -235,14 +236,12 @@ export function migrateMajikContactV1ToV2<
 
   return {
     schemaVersion: 2,
-    id: serialized.id as string,
-    fingerprint: serialized.fingerprint as string,
+    id: legacy.id as string,
+    fingerprint: legacy.fingerprint as string,
     keys,
-    ...(serialized.meta !== undefined
-      ? { meta: serialized.meta as TMeta }
-      : {}),
-    ...(serialized.majikah_registered !== undefined
-      ? { majikah_registered: serialized.majikah_registered as boolean }
+    ...(legacy.meta !== undefined ? { meta: legacy.meta as TMeta } : {}),
+    ...(legacy.majikah_registered !== undefined
+      ? { majikah_registered: legacy.majikah_registered as boolean }
       : {}),
     publicKeyBase64: byId.get("classic:x25519") ?? "",
     mlKey: byId.get("pq:ml-kem-768") ?? "",
@@ -282,27 +281,27 @@ export function normalizeSerializedMajikContact<
     );
   }
 
-  assertIdentityFields(serialized, "V2 contact");
-  assertMetadataAndRegistration(serialized, "V2 contact");
+  const v2 = serialized as SerializedMajikContactV2<TMeta>;
+  const v2Record = v2 as unknown as Record<string, unknown>;
+  assertIdentityFields(v2Record, "V2 contact");
+  assertMetadataAndRegistration(v2Record, "V2 contact");
 
-  const keys = normalizeEntries(serialized.keys, "V2 contact");
-  assertAliasesMatchKeys(keys, serialized, LEGACY_KEY_ALIASES, "V2 contact");
+  const keys = normalizeEntries(v2Record.keys, "V2 contact");
+  assertAliasesMatchKeys(keys, v2Record, LEGACY_KEY_ALIASES, "V2 contact");
 
   return {
     schemaVersion: 2,
-    id: serialized.id as string,
-    fingerprint: serialized.fingerprint as string,
+    id: v2.id,
+    fingerprint: v2.fingerprint,
     keys,
-    ...(serialized.meta !== undefined
-      ? { meta: serialized.meta as TMeta }
+    ...(v2.meta !== undefined ? { meta: v2.meta } : {}),
+    ...(v2.majikah_registered !== undefined
+      ? { majikah_registered: v2.majikah_registered }
       : {}),
-    ...(serialized.majikah_registered !== undefined
-      ? { majikah_registered: serialized.majikah_registered as boolean }
-      : {}),
-    publicKeyBase64: getAliasValue(serialized, "publicKeyBase64", "V2 contact"),
-    mlKey: getAliasValue(serialized, "mlKey", "V2 contact"),
-    edPublicKeyBase64: getAliasValue(serialized, "edPublicKeyBase64", "V2 contact"),
-    mlDsaPublicKeyBase64: getAliasValue(serialized, "mlDsaPublicKeyBase64", "V2 contact"),
+    publicKeyBase64: getAliasValue(v2Record, "publicKeyBase64", "V2 contact"),
+    mlKey: getAliasValue(v2Record, "mlKey", "V2 contact"),
+    edPublicKeyBase64: getAliasValue(v2Record, "edPublicKeyBase64", "V2 contact"),
+    mlDsaPublicKeyBase64: getAliasValue(v2Record, "mlDsaPublicKeyBase64", "V2 contact"),
   };
 }
 
@@ -336,7 +335,8 @@ export function migrateMajikContactCardV1ToV2(
     throw new MajikContactError("V1 contact card label must be a string");
   }
 
-  const keys = buildLegacyEntries(card, LEGACY_CARD_ALIASES, "V1 contact card");
+  const legacy = card as unknown as Record<string, unknown>;
+  const keys = buildLegacyEntries(legacy, LEGACY_CARD_ALIASES, "V1 contact card");
   const byId = new Map(keys.map(({ id, publicKey }) => [id, publicKey]));
 
   return {
@@ -388,18 +388,20 @@ export function normalizeMajikContactCard(
     throw new MajikContactError("V2 contact card label must be a string");
   }
 
-  const keys = normalizeEntries(card.keys, "V2 contact card");
-  assertAliasesMatchKeys(keys, card, LEGACY_CARD_ALIASES, "V2 contact card");
+  const v2 = card as MajikContactCardV2;
+  const v2Record = v2 as unknown as Record<string, unknown>;
+  const keys = normalizeEntries(v2Record.keys, "V2 contact card");
+  assertAliasesMatchKeys(keys, v2Record, LEGACY_CARD_ALIASES, "V2 contact card");
 
   return {
     schemaVersion: 2,
-    id: card.id,
-    fingerprint: card.fingerprint,
-    label: card.label,
+    id: v2.id,
+    fingerprint: v2.fingerprint,
+    label: v2.label,
     keys,
-    publicKey: getAliasValue(card, "publicKey", "V2 contact card"),
-    mlKey: getAliasValue(card, "mlKey", "V2 contact card"),
-    edPublicKeyBase64: getAliasValue(card, "edPublicKeyBase64", "V2 contact card"),
-    mlDsaPublicKeyBase64: getAliasValue(card, "mlDsaPublicKeyBase64", "V2 contact card"),
+    publicKey: getAliasValue(v2Record, "publicKey", "V2 contact card"),
+    mlKey: getAliasValue(v2Record, "mlKey", "V2 contact card"),
+    edPublicKeyBase64: getAliasValue(v2Record, "edPublicKeyBase64", "V2 contact card"),
+    mlDsaPublicKeyBase64: getAliasValue(v2Record, "mlDsaPublicKeyBase64", "V2 contact card"),
   };
 }
