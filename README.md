@@ -38,7 +38,7 @@ npm install @majikah/majik-contact
 
 ## Create a V2 contact
 
-New integrations should use the algorithm-indexed constructor or object-based factory. Public keys are Base64-encoded byte strings; Contact validates canonical Base64 but does not impose algorithm-specific key sizes.
+New integrations should use the algorithm-indexed constructor or object-based factory. In-memory public keys are raw `Uint8Array` values. Contact converts them to canonical Base64 only when serializing or when an explicitly Base64-named accessor is used.
 
 ```ts
 import {
@@ -50,10 +50,10 @@ const contact = MajikContact.create({
   id: "alice",
   fingerprint: "existing-identity-fingerprint",
   keys: [
-    { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBase64 },
-    { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBase64 },
-    { id: ContactKeyId.ED25519, publicKey: ed25519PublicKeyBase64 },
-    { id: ContactKeyId.ML_DSA_87, publicKey: mlDsa87PublicKeyBase64 },
+    { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBytes },
+    { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBytes },
+    { id: ContactKeyId.ED25519, publicKey: ed25519PublicKeyBytes },
+    { id: ContactKeyId.ML_DSA_87, publicKey: mlDsa87PublicKeyBytes },
   ],
   meta: {
     label: "Alice",
@@ -65,29 +65,33 @@ contact.updateLabel("Alice (Lead Engineer)");
 contact.block();
 ```
 
-The example variables above should contain the actual Base64-encoded public-key bytes for each algorithm. Do not use placeholder labels or arbitrary strings as key material.
+The example variables above should contain non-empty raw `Uint8Array` public-key bytes for each algorithm. Do not pass Base64 strings to the in-memory V2 constructor.
 
 ## Manage public keys
 
-The key collection is the single source of truth. The API supports lookup, listing, byte access, existence checks, replacement, and removal.
+The key collection is the single source of truth. Both primary getters return raw bytes: `getPublicKey()` returns one key and `getPublicKeys()` returns the sorted collection. All returned arrays are defensive copies.
 
 ```ts
 import { ContactKeyId } from "@majikah/majik-contact";
 
-const encoded = contact.getPublicKey(ContactKeyId.ML_DSA_87);
+const bytes = contact.getPublicKey(ContactKeyId.ML_DSA_87);
 const entries = contact.getPublicKeys();
-const bytes = contact.getPublicKeyBytes(ContactKeyId.ML_DSA_87);
+
+// Use explicit Base64 accessors only at string / wire boundaries.
+const encoded = contact.getPublicKeyBase64(ContactKeyId.ML_DSA_87);
+const encodedEntries = contact.getPublicKeysBase64();
 
 const hasX25519 = contact.hasPublicKey(ContactKeyId.X25519);
 
-// Add a key or replace the existing entry with the same identifier.
-contact.setPublicKey(ContactKeyId.ML_DSA_65, mlDsa65PublicKeyBase64);
+// Add raw bytes or explicitly add a Base64 value.
+contact.setPublicKey(ContactKeyId.ML_DSA_65, mlDsa65PublicKeyBytes);
+contact.setPublicKeyBase64(ContactKeyId.ML_DSA_65, mlDsa65PublicKeyBase64);
 
 // Removing one key does not change the contact ID or fingerprint.
 contact.removePublicKey(ContactKeyId.ML_DSA_65);
 ```
 
-`getPublicKeys()` returns a deterministically sorted defensive copy. `getPublicKeyBytes()` returns a fresh byte array. Unknown identifiers are accepted when they follow the namespaced identifier syntax, allowing older Contact versions to preserve future key types.
+`getPublicKey()` and each `getPublicKeys()` entry expose `Uint8Array` values. `getPublicKeyBase64()` and `getPublicKeysBase64()` provide canonical Base64 strings for serialization and interop. The older `getPublicKeyBytes()` method remains as a deprecated alias for `getPublicKey()`. Unknown identifiers remain accepted when they follow the namespaced identifier syntax.
 
 ## Build a Majik Signature V2 expected signer
 
@@ -161,7 +165,7 @@ The following APIs remain available for existing integrations:
 - `getAddress()`, `fromJSON()`, `toJSON()`, and `toContactCard()`.
 - The historical `SerializedMajikContact` and `MajikContactCard` type names.
 
-The old constructor and positional factory use an `X25519RawKey` object containing raw `Uint8Array` bytes. A live WebCrypto `CryptoKey` object is not a portable Contact key and is not accepted by this adapter. The old fixed-field properties are deprecated; new code should use `ContactKeyId` and the indexed key methods.
+The old constructor and positional factory use an `X25519RawKey` object containing raw `Uint8Array` bytes. A live WebCrypto `CryptoKey` object is not a portable Contact key and is not accepted by this adapter. The old fixed-field properties are deprecated; new code should use `ContactKeyId` and the byte-native indexed getters. Use the `getPublicKeyBase64()` family when an existing integration specifically requires Base64.
 
 ```ts
 // Compatibility example: retained for existing applications.
@@ -169,11 +173,11 @@ The old constructor and positional factory use an `X25519RawKey` object containi
 const legacyContact = MajikContact.create(
   "alice",
   { raw: x25519PublicKeyBytes },
-  mlKem768PublicKeyBase64,
+  mlKem768PublicKeyBytes,
   "existing-identity-fingerprint",
   { label: "Alice" },
-  ed25519PublicKeyBase64,
-  mlDsa87PublicKeyBase64,
+  ed25519PublicKeyBytes,
+  mlDsa87PublicKeyBytes,
 );
 
 // Deprecated accessors still project values from the indexed collection.
