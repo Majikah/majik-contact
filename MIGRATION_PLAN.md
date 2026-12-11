@@ -318,12 +318,29 @@ Implementation details:
 
 ### Phase 5 — Ecosystem integration
 
-- [ ] Provide a structural/caller-side adapter from Contact's Base64 key entries to Majik Signature V2 `ExpectedSignerV2` without importing Majik Contact into Majik Signature.
-- [ ] Verify hybrid Ed25519 + ML-DSA-87 identities map correctly.
-- [ ] Verify future signature algorithms can be represented without changing the contact schema.
-- [ ] Audit Majik Message and other consumers of contact JSON, contact cards, and legacy properties.
-- [ ] Update downstream adapters/usages to prefer algorithm-indexed APIs.
-- [ ] Confirm no downstream package introduces a reverse/circular dependency.
+- [x] Provide a structural/caller-side adapter from Contact's Base64 key entries to Majik Signature V2 `ExpectedSignerV2` without importing Majik Contact into Majik Signature.
+- [x] Verify hybrid Ed25519 + ML-DSA-87 identities map correctly and exclude X25519/ML-KEM unless explicitly selected.
+- [x] Verify future signature algorithms can be represented by the adapter without changing the Contact schema.
+- [x] Audit Majik Key, Majik Signature, Majik Message, Majik Envelope, and Majik File consumers of contact JSON, contact cards, and legacy properties.
+- [ ] Update downstream adapters/usages to prefer algorithm-indexed APIs after the new Contact API is published and available to dependent package builds.
+- [x] Confirm the intended dependency direction remains acyclic: Majik Key -> Contact; Majik Signature -> Majik Key; Contact does not depend on either package at runtime.
+
+Initial integration implementation:
+- Added `ContactExpectedSignerV2<TKeyId>` as a structural type and `MajikContact.toExpectedSignerV2(algorithms)`. It accepts caller-selected algorithm IDs and returns `{ signerId, keys: [{ id, publicKey }] }`, structurally matching Majik Signature's V2 expected-signer contract.
+- The adapter is deliberately policy-driven: it never assumes that all Contact keys are signature keys. The caller explicitly selects the signature algorithms, and the adapter rejects empty or duplicate selections, absent keys, malformed identifiers, and non-canonical Base64.
+- Regression coverage verifies the hybrid Ed25519 + ML-DSA-87 mapping, excludes X25519 and ML-KEM when not requested, accepts a future signature ID, and rejects malformed selections.
+- The README now documents the adapter and emphasizes that a Contact is not itself a trust authority; callers must resolve the contact through an authenticated source and choose the verification policy.
+- PR #6 CI passed on Node.js 20 and 22: typecheck, lint, build, and all 344 tests per runtime. Both Socket Security checks passed.
+- No Majik Signature import, Majik Key import, or runtime dependency has been added to Contact.
+
+Downstream audit and sequencing:
+- Majik Key's default `toContact()` currently exports only the legacy fixed fields. Its V2 adapter work is staged separately, but cannot build against the currently published Contact `0.2.0` package until the new Contact API has been released.
+- Majik Message's directory hydration and manager hydration currently reconstruct contacts through the positional V1 factory; those paths would discard unknown V2 identifiers. Its contact-card export/import paths also only construct the legacy card shape.
+- Majik Message currently creates V1 `ExpectedSigner` objects for external contacts. Its file-verification dependency in Majik File currently accepts V1 signer keys only, so the downstream change requires V2 verification input support there before Message can pass `ExpectedSignerV2` through.
+- Majik File currently declares `@majikah/majik-signature ^1.4.0` and its source uses legacy deserialize/verify helpers. The current Signature 2.x facade uses explicit version dispatch and the `fromJSON()` parser; the File migration must deliberately upgrade its Signature dependency and preserve V1 verification while adding V2 signer support.
+- Majik Envelope still reads the deprecated `contact.mlKey` accessor and should move to `getPublicKey(ContactKeyId.ML_KEM_768)` when its Contact dependency is upgraded.
+- Dependent packages currently resolve the published Contact `0.2.0` package. They cannot compile against the new `MajikContactDataV2`, `ContactExpectedSignerV2`, or indexed Contact runtime methods until a Contact version containing those exports is published.
+- These downstream changes are deliberately sequenced after the Contact V2 API is published; do not point production package dependencies at an unpublished branch or introduce a runtime package cycle.
 
 ### Phase 6 — Tests, documentation, and release readiness
 
@@ -386,4 +403,4 @@ For every implementation PR:
 
 ---
 
-**Current progress:** Phases 0–4 are complete. Phase 2 passed in PR #3, Phase 3 passed in PR #4, and Phase 4 passed CI in PR #5 on Node.js 20 and 22: typecheck, lint, build, and 341 tests per runtime; Socket Security checks also passed. Phase 5 (ecosystem integration) is next.
+**Current progress:** Phases 0–4 are complete. The Contact-side Phase 5 Signature V2 adapter and initial ecosystem audit passed CI in PR #6 on Node.js 20 and 22 (344 tests per runtime). Downstream package integrations remain in progress and are sequenced after the new Contact API is published.

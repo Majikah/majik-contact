@@ -89,6 +89,38 @@ contact.removePublicKey(ContactKeyId.ML_DSA_65);
 
 `getPublicKeys()` returns a deterministically sorted defensive copy. `getPublicKeyBytes()` returns a fresh byte array. Unknown identifiers are accepted when they follow the namespaced identifier syntax, allowing older Contact versions to preserve future key types.
 
+## Build a Majik Signature V2 expected signer
+
+Contact can project an algorithm-indexed key set into the structural shape expected by Majik Signature V2. This keeps Contact independent of both Majik Signature and Majik Key at runtime.
+
+Choose the exact signature algorithms your verification policy expects. Do not include X25519, ML-KEM, wallet keys, or other non-signature algorithms merely because they are present in the contact.
+
+```ts
+import { KeyId } from "@majikah/majik-key";
+import { MajikSignature } from "@majikah/majik-signature";
+import type { ExpectedSignerV2 } from "@majikah/majik-signature";
+
+// Resolve this contact from a trusted directory or authenticated source.
+const trustedSigner: ExpectedSignerV2 = contact.toExpectedSignerV2([
+  KeyId.ED25519,
+  KeyId.ML_DSA_87,
+]);
+
+const result = await MajikSignature.verify(
+  content,
+  signature,
+  trustedSigner,
+);
+
+if (!result.valid) {
+  throw new Error(result.reason ?? "Signature verification failed");
+}
+```
+
+The projection is deterministic and contains only the selected keys. Missing keys, duplicate algorithm IDs, and malformed Base64 values are rejected. The contact fingerprint is used as `signerId`; this does not establish trust by itself. The application must authenticate the contact and decide which algorithm IDs belong in its verification policy.
+
+For callers that only have a string list of selected IDs, the same method accepts namespaced strings, including future algorithms known to a newer Signature release.
+
 ## Serialize and restore contacts
 
 `toJSON()` emits V2. `fromJSON()` automatically detects unversioned V1 or explicit V2 input and creates the same `MajikContact` runtime class.
