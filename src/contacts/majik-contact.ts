@@ -6,6 +6,7 @@ import { MajikContactError } from "../errors.js";
 import { ContactKeyId } from "../key-id.js";
 import {
   ContactPublicKeyEntry,
+  ContactExpectedSignerV2,
   MajikContactCardV2,
   MajikContactData,
   MajikContactDataV2,
