@@ -50,6 +50,7 @@ describe("algorithm-indexed contact public keys", () => {
       "pq:slh-dsa-shake-192s",
       "pq:slh-dsa-shake-192f",
       "pq:slh-dsa-shake-256s",
+      "pq:slh-dsa-shake-256f",
       "pq:falcon-512",
       "pq:falcon-1024",
       "pq:fn-dsa-512",
