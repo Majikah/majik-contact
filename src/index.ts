@@ -1,5 +1,6 @@
 export * from "./contacts/majik-contact.js";
 export * from "./contacts/majik-contact-group.js";
+export * from "./key-id.js";
 
 export type * from "./types.js";
 
