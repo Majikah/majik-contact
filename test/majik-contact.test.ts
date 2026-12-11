@@ -1246,6 +1246,47 @@ describe("MajikContact", () => {
     });
   });
 
+  describe("legacy API compatibility", () => {
+    it("retains the legacy positional create factory and field accessors", async () => {
+      const contact = MajikContact.create(
+        contactA.id,
+        contactA.publicKey,
+        contactA.mlKey,
+        contactA.fingerprint,
+        { label: "Legacy Alice" },
+        contactA.edPublicKeyBase64,
+        contactA.mlDsaPublicKeyBase64,
+      );
+
+      expect(contact).toBeInstanceOf(MajikContact);
+      expect(contact.id).toBe(contactA.id);
+      expect(contact.fingerprint).toBe(contactA.fingerprint);
+      expect(contact.publicKey.raw).toEqual(contactA.publicKey.raw);
+      expect(contact.mlKey).toBe(contactA.mlKey);
+      expect(contact.edPublicKeyBase64).toBe(contactA.edPublicKeyBase64);
+      expect(contact.mlDsaPublicKeyBase64).toBe(contactA.mlDsaPublicKeyBase64);
+      await expect(contact.getAddress()).resolves.toBe(
+        expectedBase64(contactA.publicKey.raw),
+      );
+
+      const serialized = await contact.toJSON();
+      expect(serialized.schemaVersion).toBe(2);
+      expect(serialized.publicKeyBase64).toBe(
+        expectedBase64(contactA.publicKey.raw),
+      );
+      expect(serialized.mlKey).toBe(contactA.mlKey);
+      expect(serialized.edPublicKeyBase64).toBe(contactA.edPublicKeyBase64);
+      expect(serialized.mlDsaPublicKeyBase64).toBe(
+        contactA.mlDsaPublicKeyBase64,
+      );
+
+      const card = await contact.toContactCard();
+      expect(card.schemaVersion).toBe(2);
+      expect(card.publicKey).toBe(serialized.publicKeyBase64);
+      expect(card.mlKey).toBe(serialized.mlKey);
+    });
+  });
+
   /* --------------------------------------------------------------------------
    * Majik Message Identity Import
    * ------------------------------------------------------------------------ */
@@ -1285,10 +1326,18 @@ describe("MajikContact", () => {
       expect(contact.isMajikahRegistered()).toBe(true);
     });
 
-    it("decodes the public key correctly", async () => {
+    it("decodes and maps only the identity keys supplied by Majik Message", async () => {
       const contact = await MajikContact.fromIdentityJSON(createIdentity());
 
       expect(contact.publicKey.raw).toEqual(contactA.publicKey.raw);
+      expect(contact.getPublicKeys().map(({ id }) => id)).toEqual([
+        "classic:x25519",
+        "pq:ml-kem-768",
+      ]);
+      expect(contact).not.toHaveProperty("user_id");
+      expect(contact).not.toHaveProperty("phash");
+      expect(contact.getPublicKey("classic:ed25519")).toBeUndefined();
+      expect(contact.getPublicKey("pq:ml-dsa-87")).toBeUndefined();
     });
 
     it("maps restricted=true to blocked=true", async () => {

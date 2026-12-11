@@ -1,6 +1,6 @@
 # Crypto-Agile Contact Migration Roadmap
 
-> **Status:** Phase 3 implementation, focused tests, and CI complete  
+> **Status:** Phase 4 implementation, documentation, regression coverage, and CI complete  
 > **Last updated:** 2026-12-12  
 > **Source of truth:** This document tracks the complete migration of Majik Contact to an algorithm-indexed, versioned contact model. Update it in every follow-up PR; do not let the checklist drift from the implementation.
 
@@ -299,13 +299,22 @@ Implementation details:
 
 ### Phase 4 — Backward-compatible API and adapters
 
-- [ ] Preserve the existing constructor/factory path or provide a documented compatibility adapter.
-- [ ] Keep `publicKey`, `mlKey`, `edPublicKeyBase64`, and `mlDsaPublicKeyBase64` as deprecated accessors backed by the canonical collection.
-- [ ] Preserve `getAddress()`, `toJSON()`, `fromJSON()`, and `toContactCard()` behavior through compatible adapters.
-- [ ] Keep old fixed-field V1 records readable.
-- [ ] Dual-write the approved legacy aliases during the compatibility window.
-- [ ] Preserve `MajikMessageIdentityJSON` conversion and document any lossy/limited mapping.
-- [ ] Confirm `MajikContactGroup` APIs and serialization are unchanged.
+- [x] Preserve the legacy constructor and positional factory alongside the object-based V2 constructor/factory; document the preferred V2 path and legacy requirements.
+- [x] Keep `publicKey`, `mlKey`, `edPublicKeyBase64`, and `mlDsaPublicKeyBase64` as deprecated accessors backed by the canonical collection.
+- [x] Preserve `getAddress()`, `toJSON()`, `fromJSON()`, and `toContactCard()` as compatible APIs while making their V2 behavior explicit.
+- [x] Keep old fixed-field V1 records readable and verify the old factory/accessor path in regression tests.
+- [x] Dual-write the approved legacy aliases during the compatibility window and reject inconsistent aliases on V2 input.
+- [x] Preserve `MajikMessageIdentityJSON` conversion and document its field mapping and intentionally omitted data.
+- [x] Confirm `MajikContactGroup` APIs and serialization remain unchanged.
+
+Implementation details:
+- Reworked the README around V2-first construction, algorithm-indexed key management, V1/V2 serialization, legacy API support, and contact groups. Removed the duplicate outdated constructor example and corrected the old implication that a live WebCrypto `CryptoKey` is accepted by the legacy X25519 adapter.
+- Added `MIGRATION_GUIDE.md` with V1-to-V2 field mapping, construction updates, deprecated accessor replacements, JSON/card migration helper examples, alias semantics, Majik Message projection limits, and rollout guidance.
+- Updated class JSDoc with current V2 signatures and explicit compatibility behavior, including the requirement for raw X25519 bytes on the legacy path and the behavior when X25519 is absent.
+- Added regression coverage confirming the old positional factory still maps to canonical keys and that V2 serialization continues dual-writing the old aliases.
+- Expanded the Majik Message adapter test to assert the exact imported key identifiers and confirm `user_id`, `phash`, and signing keys are not silently inferred.
+- Updated `migrateMajikContactV1ToV2()` and V2 normalization to return a separate top-level metadata object; added a test that modifying the normalized metadata container does not mutate the input record.
+- The contact-group implementation is unchanged; the existing full group regression suite remains part of CI.
 
 ### Phase 5 — Ecosystem integration
 
@@ -377,4 +386,4 @@ For every implementation PR:
 
 ---
 
-**Current progress:** Phases 0–3 are complete. Phase 2 validation passed in PR #3. Phase 3 implementation and regression coverage passed CI in PR #4 on Node.js 20 and 22: typecheck, lint, build, and 339 tests per runtime. Phase 4 (backward-compatible API and adapters) is next.
+**Current progress:** Phases 0–4 are complete. Phase 2 passed in PR #3, Phase 3 passed in PR #4, and Phase 4 passed CI in PR #5 on Node.js 20 and 22: typecheck, lint, build, and 341 tests per runtime; Socket Security checks also passed. Phase 5 (ecosystem integration) is next.

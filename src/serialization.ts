@@ -239,7 +239,9 @@ export function migrateMajikContactV1ToV2<
     id: legacy.id as string,
     fingerprint: legacy.fingerprint as string,
     keys,
-    ...(legacy.meta !== undefined ? { meta: legacy.meta as TMeta } : {}),
+    ...(legacy.meta !== undefined
+      ? { meta: { ...(legacy.meta as TMeta) } }
+      : {}),
     ...(legacy.majikah_registered !== undefined
       ? { majikah_registered: legacy.majikah_registered as boolean }
       : {}),
@@ -294,7 +296,7 @@ export function normalizeSerializedMajikContact<
     id: v2.id,
     fingerprint: v2.fingerprint,
     keys,
-    ...(v2.meta !== undefined ? { meta: v2.meta } : {}),
+    ...(v2.meta !== undefined ? { meta: { ...v2.meta } } : {}),
     ...(v2.majikah_registered !== undefined
       ? { majikah_registered: v2.majikah_registered }
       : {}),
