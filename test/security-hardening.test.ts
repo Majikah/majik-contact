@@ -335,7 +335,7 @@ describe("pre-release security hardening", () => {
       );
       await expect(
         normalizePhotoToBase64(`data:image/png;base64,${tooLargeBase64}`),
-      ).rejects.toThrow(/invalid or too large/);
+      ).rejects.toThrow(/exceeds the photo-size limit/);
     });
 
     it("uses only the supplied typed-array view, not the entire backing buffer", async () => {
