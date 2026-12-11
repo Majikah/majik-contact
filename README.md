@@ -159,7 +159,7 @@ A V2 contact/card can represent a key set without X25519. In that case the legac
 
 ## Legacy compatibility
 
-The following APIs remain available for existing integrations:
+The following APIs remain available for existing integrations. Their old fixed-field values remain Base64 strings at the compatibility boundary, while their underlying keys are stored as bytes:
 
 - The legacy `MajikContactData` constructor shape.
 - The positional `MajikContact.create(id, publicKey, mlKey, fingerprint, meta, edPublicKeyBase64, mlDsaPublicKeyBase64)` factory.
@@ -167,7 +167,7 @@ The following APIs remain available for existing integrations:
 - `getAddress()`, `fromJSON()`, `toJSON()`, and `toContactCard()`.
 - The historical `SerializedMajikContact` and `MajikContactCard` type names.
 
-The old constructor and positional factory use an `X25519RawKey` object containing raw `Uint8Array` bytes. A live WebCrypto `CryptoKey` object is not a portable Contact key and is not accepted by this adapter. The old fixed-field properties are deprecated; new code should use `ContactKeyId` and the indexed key methods.
+The legacy constructor and positional factory retain their historical input types: X25519 is an `X25519RawKey` wrapper containing raw `Uint8Array` bytes, while ML-KEM/Ed25519/ML-DSA fields are Base64 strings. Those Base64 fields are decoded immediately into the byte-native runtime map. A live WebCrypto `CryptoKey` object is not a portable Contact key and is not accepted by this adapter. The old fixed-field properties are deprecated; new code should use `ContactKeyId` and the indexed byte APIs.
 
 ```ts
 // Compatibility example: retained for existing applications.
@@ -175,11 +175,11 @@ The old constructor and positional factory use an `X25519RawKey` object containi
 const legacyContact = MajikContact.create(
   "alice",
   { raw: x25519PublicKeyBytes },
-  mlKem768PublicKeyBytes,
+  mlKem768PublicKeyBase64,
   "existing-identity-fingerprint",
   { label: "Alice" },
-  ed25519PublicKeyBytes,
-  mlDsa87PublicKeyBytes,
+  ed25519PublicKeyBase64,
+  mlDsa87PublicKeyBase64,
 );
 
 // Deprecated accessors still project values from the indexed collection.
