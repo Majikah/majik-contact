@@ -49,7 +49,7 @@ describe("pre-release security hardening", () => {
         }),
       );
 
-      expect(() => createContact(keys)).toThrow(/maximum of 64 public keys/);
+      expect(() => createContact(keys)).toThrow(/more than 64 public keys/);
     });
 
     it("rejects a single oversized byte key", () => {
@@ -291,13 +291,13 @@ describe("pre-release security hardening", () => {
       const group = MajikContactGroup.create("team", "Team");
       expect(() =>
         group.addMember("x".repeat(SECURITY_LIMITS.maxContactIdLength + 1)),
-      ).toThrow(/bounded non-empty string/);
+      ).toThrow(/must not exceed 256 characters/);
 
       expect(() =>
         group.updateDescription(
           "x".repeat(SECURITY_LIMITS.maxGroupDescriptionLength + 1),
         ),
-      ).toThrow(/bounded string/);
+      ).toThrow(/must not exceed 4096 characters/);
     });
 
     it("keeps batch membership updates atomic when input is oversized", () => {
