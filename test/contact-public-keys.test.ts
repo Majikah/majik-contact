@@ -219,4 +219,77 @@ describe("algorithm-indexed contact public keys", () => {
     expect(contact.fingerprint).toBe("stable-fingerprint");
     await expect(contact.getAddress()).rejects.toThrow("X25519");
   });
+
+  describe("structural Signature V2 signer adapter", () => {
+    it("projects only caller-selected signing keys and preserves the structural type", () => {
+      const contact = createContact([
+        { id: ContactKeyId.X25519, publicKey: "eDI1NTE5" },
+        { id: ContactKeyId.ML_KEM_768, publicKey: "a2Vt" },
+        { id: ContactKeyId.ED25519, publicKey: "ZWQ=" },
+        { id: ContactKeyId.ML_DSA_87, publicKey: "bWxkc2E=" },
+      ]);
+
+      type SignatureExpectedSignerV2Shape<TKeyId extends string> = {
+        signerId: string;
+        keys: readonly { id: TKeyId; publicKey: string }[];
+      };
+
+      const signer: SignatureExpectedSignerV2Shape<
+        typeof ContactKeyId.ED25519 | typeof ContactKeyId.ML_DSA_87
+      > = contact.toExpectedSignerV2([
+        ContactKeyId.ML_DSA_87,
+        ContactKeyId.ED25519,
+      ]);
+
+      expect(signer).toEqual({
+        signerId: "fingerprint-001",
+        keys: [
+          { id: ContactKeyId.ED25519, publicKey: "ZWQ=" },
+          { id: ContactKeyId.ML_DSA_87, publicKey: "bWxkc2E=" },
+        ],
+      });
+      expect(signer.keys.map(({ id }) => id)).not.toContain(
+        ContactKeyId.ML_KEM_768,
+      );
+      expect(signer.keys.map(({ id }) => id)).not.toContain(
+        ContactKeyId.X25519,
+      );
+    });
+
+    it("can project a future signature identifier without a Contact schema change", () => {
+      const contact = createContact([
+        { id: "pq:future-signature-1", publicKey: "ZnV0dXJl" },
+      ]);
+
+      expect(contact.toExpectedSignerV2(["pq:future-signature-1"])).toEqual({
+        signerId: "fingerprint-001",
+        keys: [
+          { id: "pq:future-signature-1", publicKey: "ZnV0dXJl" },
+        ],
+      });
+    });
+
+    it("rejects empty, duplicate, absent, and malformed selected signer keys", () => {
+      const contact = createContact([
+        { id: ContactKeyId.ED25519, publicKey: "ZWQ=" },
+        { id: "pq:legacy-placeholder", publicKey: "not-base64" },
+      ]);
+
+      expect(() => contact.toExpectedSignerV2([])).toThrow(
+        "At least one expected-signer algorithm",
+      );
+      expect(() =>
+        contact.toExpectedSignerV2([
+          ContactKeyId.ED25519,
+          ContactKeyId.ED25519,
+        ]),
+      ).toThrow("Duplicate expected-signer");
+      expect(() =>
+        contact.toExpectedSignerV2([ContactKeyId.ML_DSA_87]),
+      ).toThrow("does not contain");
+      expect(() =>
+        contact.toExpectedSignerV2(["pq:legacy-placeholder"]),
+      ).toThrow("canonical Base64");
+    });
+  });
 });
