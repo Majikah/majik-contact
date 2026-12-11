@@ -16,6 +16,7 @@ A lightweight, versioned contact and public-identity model for the Majikah ecosy
 - [Legacy compatibility](#legacy-compatibility)
 - [Majik Message identity adapter](#majik-message-identity-adapter)
 - [Contact groups](#contact-groups)
+- [Security and input limits](#security-and-input-limits)
 - [Migration and API reference](#migration-and-api-reference)
 - [Related projects](#related-projects)
 
@@ -27,6 +28,7 @@ A lightweight, versioned contact and public-identity model for the Majikah ecosy
 - **Hybrid and post-quantum representation:** store multiple classical and post-quantum public keys on the same contact.
 - **Compatibility adapters:** the legacy constructor, positional factory, accessors, JSON aliases, contact-card aliases, and address helper remain available.
 - **Contact organization:** manage contact groups, system groups, metadata, and membership set operations.
+- **Defensive input handling:** bounded keys, metadata, group membership, and photos, with adversarial validation at parse and serialization boundaries.
 
 Contact stores public information only. It does not generate keys, sign, verify, perform key encapsulation, or determine whether a public key is trusted or suitable for an operation. Those decisions belong to the cryptographic and trust layers.
 
@@ -225,6 +227,14 @@ const shared = MajikContactGroup.intersect([team, securityGroup], {
   name: "Shared Team",
 });
 ```
+
+## Security and input limits
+
+Majik Contact enforces configurable-by-release resource caps for identity fields, key count and size, metadata traversal, group memberships, and group photos. It rejects malformed and accessor-backed payloads, prototype-pollution metadata keys, and oversized serialized values. Group photos are raster-only and capped at 5 MiB.
+
+Remote photo URLs are **not fetched automatically**. This avoids unexpected server-side network access and SSRF/redirect exposure. Fetch remote content in your application under an explicit network policy, then pass the validated `Blob` or bytes to `group.setPhoto()`. Typed-array views are processed using only their specified byte range.
+
+See [SECURITY.md](./SECURITY.md) for the complete limits, trust-boundary notes, and integration responsibilities. Contact is a data model, not an identity authority: applications still need to authenticate contact sources and safely render user-controlled metadata.
 
 ## Migration and API reference
 
