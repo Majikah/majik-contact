@@ -12,6 +12,7 @@ export const SECURITY_LIMITS = Object.freeze({
   maxTotalPublicKeyBytes: 4_194_304,
   maxMetadataDepth: 8,
   maxMetadataProperties: 1_024,
+  maxMetadataNodes: 4_096,
   maxMetadataArrayLength: 256,
   maxMetadataStringLength: 16_384,
   maxMetadataTotalStringLength: 262_144,
