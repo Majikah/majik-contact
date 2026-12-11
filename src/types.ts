@@ -138,6 +138,24 @@ export interface ContactPublicKeyEntry {
 }
 
 /**
+ * Structural V2 expected-signer shape compatible with Majik Signature's
+ * `ExpectedSignerV2` when `TKeyId` is the caller's Majik Key `KeyId` type.
+ *
+ * Contact intentionally does not import Majik Signature or Majik Key. The
+ * caller chooses the signature algorithms appropriate for the verification
+ * operation; KEM and wallet keys are not implicitly included.
+ */
+export interface ContactExpectedSignerV2<TKeyId extends string = string> {
+  /** Contact fingerprint used as the signer identity. */
+  signerId: string;
+  /** Selected algorithm-specific public keys as canonical Base64 strings. */
+  keys: readonly {
+    id: TKeyId;
+    publicKey: string;
+  }[];
+}
+
+/**
  * Initialization data for the algorithm-indexed contact model.
  *
  * Unlike the legacy `MajikContactData` shape, all public keys are supplied in
