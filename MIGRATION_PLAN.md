@@ -1,7 +1,7 @@
 # Crypto-Agile Contact Migration Roadmap
 
-> **Status:** Phase 2 implementation and CI complete  
-> **Last updated:** 2026-12-11  
+> **Status:** Phase 3 implementation and focused tests complete; PR #4 CI validation pending  
+> **Last updated:** 2026-12-12  
 > **Source of truth:** This document tracks the complete migration of Majik Contact to an algorithm-indexed, versioned contact model. Update it in every follow-up PR; do not let the checklist drift from the implementation.
 
 ## 1. Goal
@@ -279,14 +279,23 @@ Implementation details:
 
 ### Phase 3 — V2 schema, parser, and migration
 
-- [ ] Introduce explicit V2 contact and contact-card types.
-- [ ] Implement V1 and V2 protocol/parser adapters with a single normalized in-memory representation.
-- [ ] Automatically detect legacy unversioned V1 versus explicit `schemaVersion: 2` input.
-- [ ] Implement V1-to-V2 normalization/migration without changing IDs, fingerprints, metadata, registration state, or textual key material.
-- [ ] Serialize new contacts using the canonical V2 schema and dual-write legacy fixed-field aliases.
-- [ ] Preserve unknown key identifier strings during V2 round trips.
-- [ ] Reject unsupported schema versions and malformed records with actionable typed errors.
-- [ ] Ensure migration is deterministic and idempotent.
+- [x] Introduce explicit V2 contact and contact-card types while retaining the legacy type names as V1 source-compatible aliases.
+- [x] Implement V1 and V2 normalization adapters with one normalized in-memory `MajikContact` representation.
+- [x] Automatically detect legacy unversioned V1 versus explicit `schemaVersion: 2` input.
+- [x] Implement explicit V1-to-V2 contact and card migration helpers without changing IDs, fingerprints, metadata, registration state, labels, or encoded key strings.
+- [x] Serialize new contacts and cards using canonical V2 schemas and dual-write all four legacy fixed-field aliases.
+- [x] Preserve unknown key identifier strings during V2 contact and card round trips.
+- [x] Reject unsupported schema versions, duplicate identifiers, malformed Base64 entries, invalid records, and conflicting compatibility aliases with actionable `MajikContactError` messages.
+- [x] Ensure normalization is deterministic and idempotent for valid V2 contact and card records.
+
+Implementation details:
+- Added `SerializedMajikContactV1`, `SerializedMajikContactV2`, `MajikContactCardV1`, `MajikContactCardV2`, and `SerializedContactPublicKeyEntry`. The existing `SerializedMajikContact` and `MajikContactCard` names remain aliases for their V1 shapes.
+- `MajikContact.fromJSON()` detects unversioned V1 versus explicit V2 and always constructs the same version-neutral model. `toJSON()` now emits V2.
+- Added `migrateMajikContactV1ToV2()`, `normalizeSerializedMajikContact()`, `migrateMajikContactCardV1ToV2()`, and `normalizeMajikContactCard()`; each returns detached data and sorts keys using locale-independent identifier ordering.
+- Canonical V2 keys are authoritative. Every legacy alias must exactly match the corresponding key value, or be an empty string when that algorithm is absent. Conflicts are rejected rather than silently reconciled.
+- V1 migrations preserve the encoded strings exactly but reject non-canonical Base64 key fields, because such values cannot satisfy the V2 wire contract without changing their meaning.
+- Contacts without X25519 can be serialized as V2; their legacy X25519 aliases are empty. `getAddress()` remains the explicit X25519 convenience method and still fails when that key is absent.
+- Added focused migration, parser, dual-write, future-version, alias-conflict, unknown-key, deterministic-ordering, and no-X25519 serialization tests. Existing serializer tests now assert the V2 wire format.
 
 ### Phase 4 — Backward-compatible API and adapters
 
@@ -368,4 +377,4 @@ For every implementation PR:
 
 ---
 
-**Current progress:** Phase 0, Phase 1, and Phase 2 are complete. Phase 2 implementation, focused tests, typecheck, lint, and build passed in PR #3. Phase 3 (versioned V2 schema, parser, and V1 migration) is next.
+**Current progress:** Phases 0–3 are implementation-complete. Phase 2 implementation and validation passed in PR #3. Phase 3 implementation and focused regression coverage are included in PR #4; its CI validation is pending. Phase 4 (backward-compatible API and adapters) is next.
