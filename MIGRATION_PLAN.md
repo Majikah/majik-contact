@@ -1,6 +1,6 @@
 # Crypto-Agile Contact Migration Roadmap
 
-> **Status:** Phase 4 compatibility adapters, migration documentation, and regression coverage complete; PR #5 CI pending  
+> **Status:** Phase 4 implementation, documentation, regression coverage, and CI complete  
 > **Last updated:** 2026-12-12  
 > **Source of truth:** This document tracks the complete migration of Majik Contact to an algorithm-indexed, versioned contact model. Update it in every follow-up PR; do not let the checklist drift from the implementation.
 
@@ -386,4 +386,4 @@ For every implementation PR:
 
 ---
 
-**Current progress:** Phases 0–3 are complete and passed validation in PRs #3 and #4. Phase 4 compatibility adapters, migration documentation, and regression coverage are implemented in PR #5; CI validation is pending. Phase 5 (ecosystem integration) is next.
+**Current progress:** Phases 0–4 are complete. Phase 2 passed in PR #3, Phase 3 passed in PR #4, and Phase 4 passed CI in PR #5 on Node.js 20 and 22: typecheck, lint, build, and 341 tests per runtime; Socket Security checks also passed. Phase 5 (ecosystem integration) is next.
