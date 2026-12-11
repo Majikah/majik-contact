@@ -961,7 +961,7 @@ describe("MajikContact", () => {
       const contact = new MajikContact({
         id: contactA.id,
         fingerprint: contactA.fingerprint,
-        keys: [{ id: "pq:ml-kem-768", publicKey: "a2Vt" }],
+        keys: [{ id: "pq:ml-kem-768", publicKey: Uint8Array.from([107, 101, 109]) }],
       });
 
       await expect(contact.getAddress()).rejects.toThrow("X25519");
@@ -971,7 +971,7 @@ describe("MajikContact", () => {
       const contact = new MajikContact({
         id: contactA.id,
         fingerprint: contactA.fingerprint,
-        keys: [{ id: "pq:ml-kem-768", publicKey: "a2Vt" }],
+        keys: [{ id: "pq:ml-kem-768", publicKey: Uint8Array.from([107, 101, 109]) }],
       });
 
       await expect(contact.getDisplayName()).rejects.toThrow("X25519");
@@ -1053,7 +1053,7 @@ describe("MajikContact", () => {
       const contact = new MajikContact({
         id: contactA.id,
         fingerprint: contactA.fingerprint,
-        keys: [{ id: "pq:ml-kem-768", publicKey: "a2Vt" }],
+        keys: [{ id: "pq:ml-kem-768", publicKey: Uint8Array.from([107, 101, 109]) }],
       });
 
       const card = await contact.toContactCard();
