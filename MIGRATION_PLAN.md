@@ -1,6 +1,6 @@
 # Crypto-Agile Contact Migration Roadmap
 
-> **Status:** Phases 0–4 complete; the Contact-side Phase 5 Signature V2 adapter is merged; preparing the first stable 1.0.0 package release before downstream upgrades  
+> **Status:** Byte-native runtime key storage is being finalized for the unreleased 1.0.0 API; the Contact-side Phase 5 Signature V2 adapter is merged; downstream upgrades remain gated on npm publication  
 > **Last updated:** 2026-12-12  
 > **Source of truth:** This document tracks the complete migration of Majik Contact to an algorithm-indexed, versioned contact model. Update it in every follow-up PR; do not let the checklist drift from the implementation.
 
@@ -102,7 +102,7 @@ Finalized compatibility policy:
 
 1. The current unversioned fixed-field JSON and contact-card formats are V1 legacy wire formats.
 2. V2 uses an explicit `schemaVersion: 2` field and a canonical `keys` array. Each key entry is `{ id, publicKey }`, where `id` is a namespaced identifier string and `publicKey` is the Base64 representation of the public-key bytes.
-3. The V2 `keys` collection is the only source of truth in memory. Legacy fields are derived compatibility aliases; they must never be stored as a second mutable copy.
+3. In memory, the canonical `keys` collection stores raw `Uint8Array` values. The V2 wire `keys` array stores Base64 strings. Legacy fields are derived compatibility aliases; they must never be stored as a second mutable copy.
 4. `MajikContact.fromJSON()` automatically detects unversioned V1 or explicit V2 input and returns the same version-neutral `MajikContact` runtime model.
 5. `MajikContact.toJSON()` and `toContactCard()` emit V2, including the V2 `keys` collection and the existing fixed-field aliases during the compatibility window.
 6. V2 key entries are sorted using deterministic, locale-independent identifier ordering before serialization. Duplicate identifiers are rejected. The parser may accept unsorted input and normalizes it on output.
@@ -123,8 +123,8 @@ The root package will add explicit versioned data types (`SerializedMajikContact
 - Contact migration must never generate, derive, replace, or reinterpret cryptographic key material.
 - Fingerprints and contact IDs must remain unchanged unless a separate, explicitly documented migration proves a change is necessary.
 - Public keys remain public data; private keys and secret key material must never be added to the contact model.
-- Contact's canonical key entries use Base64 strings, matching the existing serialized identity model and Majik Signature's V2 signer-key representation. Byte accessors decode into fresh `Uint8Array` instances.
-- Copy caller-provided key-entry arrays on input and return defensive entry-array copies from getters. Strings are immutable; decoded byte arrays must be fresh copies.
+- Live Contact instances and `MajikContactDataV2` use raw `Uint8Array` key bytes. Only serialized V1/V2 records, contact cards, explicit `*Base64` accessors, and Signature expected-signer projections use strings.
+- Copy caller-provided key-entry arrays and every byte array on input. Return defensive entry, array, and byte copies from getters. A caller must not be able to mutate internal key material through a returned or supplied buffer.
 - Validate structural invariants, identifier shape, key value type, duplicate key identifiers, and malformed records. Do not guess algorithm-specific key lengths or reject unknown algorithms.
 - Contact does not claim that a key is trusted, usable, or cryptographically valid merely because it is stored in a contact. Those decisions belong to the consuming cryptographic and identity-verification layers.
 - Keep contact groups and unrelated metadata behavior stable.
@@ -147,8 +147,8 @@ Canonical in-memory entry:
 export interface ContactPublicKeyEntry {
   /** Known or future namespaced identifier. */
   id: ContactKeyIdentifier;
-  /** Base64-encoded public-key bytes. */
-  publicKey: string;
+  /** Raw public-key bytes stored by a live Contact instance. */
+  publicKey: Uint8Array;
 }
 ```
 
@@ -161,7 +161,7 @@ export interface SerializedContactPublicKeyEntry {
 }
 ```
 
-Base64 strings keep the contact object suitable for persistence and sharing and align with the current Majik Key `toContact()` projection and Majik Signature V2's `SignerKeyEntry`. Contact may expose a byte helper, but it does not become a cryptographic key implementation.
+The live `ContactPublicKeyEntry` uses raw bytes for cryptographic operations and efficient in-memory handling. `SerializedContactPublicKeyEntry` uses Base64 strings for JSON and transport, matching Majik Signature V2's `SignerKeyEntry`. Conversion occurs explicitly at construction/parsing and serialization boundaries.
 
 ### 4.3 V2 contact JSON
 
@@ -200,9 +200,10 @@ When an algorithm is absent, its legacy alias is serialized as an empty string t
 - Add `MajikContactDataV2` with `id`, `fingerprint`, `keys`, optional metadata, and optional registration state.
 - The constructor accepts both the new V2 data object and the existing legacy `MajikContactData` object.
 - Add an object-based `MajikContact.create(data)` overload. Keep the existing positional `create(id, publicKey, mlKey, fingerprint, meta, edPublicKeyBase64, mlDsaPublicKeyBase64)` as deprecated.
-- Add `getPublicKey(id)`, `getPublicKeys()`, `getPublicKeyBytes(id)`, `hasPublicKey(id)`, `setPublicKey(id, base64)`, and `removePublicKey(id)`.
-- `setPublicKey` is an upsert: an existing entry with that ID is replaced. `removePublicKey` reports whether an entry was removed.
-- `getPublicKeys()` returns a deterministic, defensive copy. `getPublicKeyBytes()` returns a newly decoded byte array.
+- Add byte-native `getPublicKey(id)` and `getPublicKeys()` returning defensive `Uint8Array` copies, plus `hasPublicKey(id)`, `setPublicKey(id, bytes)`, and `removePublicKey(id)`.
+- Add explicit `getPublicKeyBase64(id)`, `getPublicKeysBase64()`, and `setPublicKeyBase64(id, base64)` methods for string-encoding boundaries.
+- `setPublicKey` is an upsert and copies its input bytes; `removePublicKey` reports whether an entry was removed.
+- Keep `getPublicKeyBytes()` as a deprecated compatibility alias for `getPublicKey()`.
 - Keep `publicKey`, `mlKey`, `edPublicKeyBase64`, and `mlDsaPublicKeyBase64` as deprecated accessors backed by the canonical indexed entries.
 - Preserve `getAddress()` as the X25519 Base64 convenience accessor. It must fail clearly when a contact has no X25519 entry; it must not silently substitute another algorithm or alter the fingerprint.
 - Preserve current identity IDs, fingerprints, metadata, registration-state semantics, and fluent metadata/status methods.
@@ -212,7 +213,7 @@ When an algorithm is absent, its legacy alias is serialized as an empty string t
 - No `schemaVersion` plus the legacy fixed fields means V1.
 - `schemaVersion: 2` means V2.
 - Any other explicit schema version is rejected; it is never guessed or downgraded.
-- V1 parsing converts the four fixed fields into their canonical identifiers without changing their textual key material, identity fields, metadata, or registration state.
+- V1 parsing validates the fixed-field Base64 strings, decodes the keys into byte arrays, and preserves their underlying key bytes, identity fields, metadata, and registration state.
 - `fromJSON()` normalizes V1 and V2 into the same in-memory collection.
 - `toJSON()` always emits V2. Reading a V1 record and saving it again therefore upgrades it automatically.
 - Export an explicit V1-to-V2 conversion helper for migrations that need to transform stored data without constructing application state.
@@ -272,8 +273,8 @@ Status legend: `[ ]` pending · `[x]` completed · `[~]` in progress · `[-]` in
 
 Implementation details:
 - The new object-based `MajikContact.create(data)` factory and constructor accept `MajikContactDataV2`.
-- V2 data and the new key-management APIs require non-empty canonical Base64 key strings; the legacy constructor path preserves historical flat-field values for compatibility.
-- The legacy X25519 getter returns a defensive `{ raw: Uint8Array }` copy. Legacy ML-KEM, Ed25519, and ML-DSA getters read directly from the indexed collection.
+- `MajikContactDataV2` and the byte-native key-management APIs require non-empty `Uint8Array` values. Legacy fixed-field constructor inputs remain Base64 strings for ML-KEM/Ed25519/ML-DSA and raw X25519 bytes; all are normalized into the same byte-native map.
+- `getPublicKey()` and `getPublicKeys()` return defensive raw-byte copies. The legacy X25519 getter returns a defensive `{ raw: Uint8Array }` copy. Legacy ML-KEM, Ed25519, and ML-DSA properties remain Base64 string projections.
 - X25519 raw input is copied using the provided view's byte offset and length; a type-only CryptoKey marker and empty raw buffer are rejected because they cannot be serialized as portable public-key bytes.
 - Removing X25519 leaves the contact's identity ID and fingerprint unchanged; address/card operations report the missing X25519 key rather than substituting another algorithm.
 
@@ -293,7 +294,7 @@ Implementation details:
 - `MajikContact.fromJSON()` detects unversioned V1 versus explicit V2 and always constructs the same version-neutral model. `toJSON()` now emits V2.
 - Added `migrateMajikContactV1ToV2()`, `normalizeSerializedMajikContact()`, `migrateMajikContactCardV1ToV2()`, and `normalizeMajikContactCard()`; each returns detached data and sorts keys using locale-independent identifier ordering.
 - Canonical V2 keys are authoritative. Every legacy alias must exactly match the corresponding key value, or be an empty string when that algorithm is absent. Conflicts are rejected rather than silently reconciled.
-- V1 migrations preserve the encoded strings exactly but reject non-canonical Base64 key fields, because such values cannot satisfy the V2 wire contract without changing their meaning.
+- Standalone V1-to-V2 migration helpers preserve valid encoded strings exactly. `fromJSON()` decodes canonical Base64 into the byte-native runtime map; non-canonical key strings are rejected.
 - Contacts without X25519 can be serialized as V2; their legacy X25519 aliases are empty. `getAddress()` remains the explicit X25519 convenience method and still fails when that key is absent.
 - Added focused migration, parser, dual-write, future-version, alias-conflict, unknown-key, deterministic-ordering, and no-X25519 serialization tests. Existing serializer tests now assert the V2 wire format.
 
@@ -406,4 +407,4 @@ For every implementation PR:
 
 ---
 
-**Current progress:** Phases 0–4 are complete. The Contact-side Phase 5 Signature V2 adapter and initial ecosystem audit are merged (PR #6; Node.js 20 and 22, 344 tests per runtime). The V2 API is implemented on `main`, but the published npm package is still `0.2.0`. This release-preparation PR aligns package metadata to the first stable `1.0.0`; downstream package integrations remain gated on merging this PR and publishing tag `v1.0.0`.
+**Current progress:** Phases 0–4 are complete. The Contact-side Phase 5 Signature V2 adapter and initial ecosystem audit are merged (PR #6; Node.js 20 and 22, 344 tests per runtime). The source tree is aligned to the first stable `1.0.0` release, while the currently published npm package remains `0.2.0`. The byte-native runtime/API refinement is included before the first stable tag; downstream package integrations remain gated on publishing `v1.0.0`.
