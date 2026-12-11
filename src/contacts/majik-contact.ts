@@ -758,22 +758,32 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
 
     const descriptor = Object.getOwnPropertyDescriptor(key, "raw");
     const raw = descriptor && "value" in descriptor ? descriptor.value : undefined;
-    if (!(raw instanceof Uint8Array) || raw.byteLength === 0) {
+    if (!(raw instanceof Uint8Array)) {
       this.fail(
         "Invalid public key: expected a non-empty raw Uint8Array",
         "INVALID_PUBLIC_KEY",
         "publicKey",
       );
     }
-    if (raw.byteLength > SECURITY_LIMITS.maxPublicKeyBytes) {
+
+    let copied: Uint8Array;
+    try {
+      copied = copyUint8Array(raw);
+    } catch {
+      this.fail(
+        "Invalid public key: expected a non-empty raw Uint8Array",
+        "INVALID_PUBLIC_KEY",
+        "publicKey",
+      );
+    }
+    if (copied.byteLength > SECURITY_LIMITS.maxPublicKeyBytes) {
       this.fail(
         `X25519 public key exceeds the ${SECURITY_LIMITS.maxPublicKeyBytes}-byte limit`,
         "PUBLIC_KEY_TOO_LARGE",
         "publicKey",
       );
     }
-
-    return copyUint8Array(raw);
+    return copied;
   }
 
   /**
