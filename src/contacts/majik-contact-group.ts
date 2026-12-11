@@ -154,8 +154,11 @@ export class MajikContactGroup {
     const inputMeta = data.meta ?? {};
     const name = inputMeta.name ?? "";
     const description = inputMeta.description ?? "";
-    if (typeof name !== "string" || name.length > 64) {
-      throw new MajikContactGroupError("Group name must be a string of at most 64 characters");
+    if (typeof name !== "string" || name.trim().length === 0) {
+      throw new MajikContactGroupError("Group name must be a non-empty string");
+    }
+    if (name.length > 64) {
+      throw new MajikContactGroupError("Group name must not exceed 64 characters");
     }
     const photoBase64 = inputMeta.photoBase64 ?? null;
     const createdAt = inputMeta.createdAt ?? new Date().toISOString();
@@ -329,11 +332,13 @@ export class MajikContactGroup {
    * Thrown when `description` is not a string.
    */
   updateDescription(description: string): this {
-    if (
-      typeof description !== "string" ||
-      description.length > SECURITY_LIMITS.maxGroupDescriptionLength
-    ) {
-      throw new MajikContactGroupError("Description must be a bounded string");
+    if (typeof description !== "string") {
+      throw new MajikContactGroupError("Description must be a string");
+    }
+    if (description.length > SECURITY_LIMITS.maxGroupDescriptionLength) {
+      throw new MajikContactGroupError(
+        `Description must not exceed ${SECURITY_LIMITS.maxGroupDescriptionLength} characters`,
+      );
     }
     this.meta.description = description.trim();
     this.updateTimestamp();
@@ -1136,14 +1141,16 @@ export class MajikContactGroup {
    * @internal
    */
   private assertId(id: string): void {
-    if (
-      !id ||
-      typeof id !== "string" ||
-      id.length > SECURITY_LIMITS.maxGroupIdLength ||
-      id.trim().length === 0 ||
-      /[\x00-\x1f\x7f]/.test(id)
-    ) {
-      throw new MajikContactGroupError("Group ID must be a bounded non-empty string without control characters");
+    if (!id || typeof id !== "string" || id.trim().length === 0) {
+      throw new MajikContactGroupError("Group ID must be a non-empty string");
+    }
+    if (id.length > SECURITY_LIMITS.maxGroupIdLength) {
+      throw new MajikContactGroupError(
+        `Group ID must not exceed ${SECURITY_LIMITS.maxGroupIdLength} characters`,
+      );
+    }
+    if (/[\x00-\x1f\x7f]/.test(id)) {
+      throw new MajikContactGroupError("Group ID must not contain control characters");
     }
   }
 
@@ -1161,13 +1168,11 @@ export class MajikContactGroup {
    * @internal
    */
   private assertName(name: string): void {
-    if (
-      !name ||
-      typeof name !== "string" ||
-      name.length > 1_024 ||
-      name.trim().length === 0
-    ) {
+    if (!name || typeof name !== "string" || name.trim().length === 0) {
       throw new MajikContactGroupError("Group name must be a non-empty string");
+    }
+    if (name.length > 1_024) {
+      throw new MajikContactGroupError("Group name input is too large");
     }
     if (name.trim().length > 64) {
       throw new MajikContactGroupError(
@@ -1196,14 +1201,16 @@ export class MajikContactGroup {
    * @internal
    */
   private assertContactId(id: string): void {
-    if (
-      !id ||
-      typeof id !== "string" ||
-      id.length > SECURITY_LIMITS.maxContactIdLength ||
-      id.trim().length === 0 ||
-      /[\x00-\x1f\x7f]/.test(id)
-    ) {
-      throw new MajikContactGroupError("Contact ID must be a bounded non-empty string without control characters");
+    if (!id || typeof id !== "string" || id.trim().length === 0) {
+      throw new MajikContactGroupError("Contact ID must be a non-empty string");
+    }
+    if (id.length > SECURITY_LIMITS.maxContactIdLength) {
+      throw new MajikContactGroupError(
+        `Contact ID must not exceed ${SECURITY_LIMITS.maxContactIdLength} characters`,
+      );
+    }
+    if (/[\x00-\x1f\x7f]/.test(id)) {
+      throw new MajikContactGroupError("Contact ID must not contain control characters");
     }
   }
 
@@ -1221,6 +1228,9 @@ export class MajikContactGroup {
    * @internal
    */
   private assertMemberIds(ids: string[]): void {
+    if (!Array.isArray(ids)) {
+      throw new MajikContactGroupError("Member IDs must be an array");
+    }
     if (!isDenseDataArray(ids)) {
       throw new MajikContactGroupError("Member IDs must be a dense array");
     }
@@ -1269,6 +1279,11 @@ export class MajikContactGroup {
     MajikContactGroup,
     ...MajikContactGroup[],
   ] {
+    if (!Array.isArray(groups)) {
+      throw new MajikContactGroupError(
+        `${operationName}: expected an array of MajikContactGroup instances`,
+      );
+    }
     if (!isDenseDataArray(groups)) {
       throw new MajikContactGroupError(
         `${operationName}: expected a dense array of MajikContactGroup instances`,
@@ -1308,11 +1323,20 @@ export class MajikContactGroup {
     if (
       !id ||
       typeof id !== "string" ||
-      id.length > SECURITY_LIMITS.maxGroupIdLength ||
       id.trim().length === 0
     ) {
       throw new MajikContactGroupError(
-        `${fieldName} must be a bounded non-empty string`,
+        `${fieldName} must be a non-empty string`,
+      );
+    }
+    if (id.length > SECURITY_LIMITS.maxGroupIdLength) {
+      throw new MajikContactGroupError(
+        `${fieldName} must not exceed ${SECURITY_LIMITS.maxGroupIdLength} characters`,
+      );
+    }
+    if (/[\x00-\x1f\x7f]/.test(id)) {
+      throw new MajikContactGroupError(
+        `${fieldName} must not contain control characters`,
       );
     }
   }
@@ -1336,11 +1360,15 @@ export class MajikContactGroup {
     if (
       !name ||
       typeof name !== "string" ||
-      name.length > 1_024 ||
       name.trim().length === 0
     ) {
       throw new MajikContactGroupError(
-        `${fieldName} must be a bounded non-empty string`,
+        `${fieldName} must be a non-empty string`,
+      );
+    }
+    if (name.length > 1_024) {
+      throw new MajikContactGroupError(
+        `${fieldName} input is too large`,
       );
     }
     if (name.trim().length > 64) {
