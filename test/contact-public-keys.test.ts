@@ -165,7 +165,7 @@ describe("algorithm-indexed contact public keys", () => {
     );
   });
 
-  it("keeps identity identifiers stable when keys are updated or removed", () => {
+  it("keeps identity identifiers stable when keys are updated or removed", async () => {
     const contact = new MajikContact({
       id: "stable-id",
       fingerprint: "stable-fingerprint",
@@ -177,6 +177,6 @@ describe("algorithm-indexed contact public keys", () => {
 
     expect(contact.id).toBe("stable-id");
     expect(contact.fingerprint).toBe("stable-fingerprint");
-    expect(() => contact.getAddress()).rejects.toThrow("X25519");
+    await expect(contact.getAddress()).rejects.toThrow("X25519");
   });
 });
