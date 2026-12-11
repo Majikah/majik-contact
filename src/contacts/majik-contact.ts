@@ -6,6 +6,7 @@ import { MajikContactError } from "../errors.js";
 import { ContactKeyId } from "../key-id.js";
 import {
   ContactPublicKeyEntry,
+  SerializedContactPublicKeyEntry,
   ContactExpectedSignerV2,
   MajikContactCardV2,
   MajikContactData,
@@ -77,10 +78,10 @@ function isCanonicalBase64(value: string): boolean {
  *   id: "user-uuid",
  *   fingerprint: "existing-identity-fingerprint",
  *   keys: [
- *     { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBase64 },
- *     { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBase64 },
- *     { id: ContactKeyId.ED25519, publicKey: ed25519PublicKeyBase64 },
- *     { id: ContactKeyId.ML_DSA_87, publicKey: mlDsa87PublicKeyBase64 },
+ *     { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBytes },
+ *     { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBytes },
+ *     { id: ContactKeyId.ED25519, publicKey: ed25519PublicKeyBytes },
+ *     { id: ContactKeyId.ML_DSA_87, publicKey: mlDsa87PublicKeyBytes },
  *   ],
  *   meta: { label: "Alice", notes: "Met at the conference" },
  * });
@@ -101,10 +102,11 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
   /**
    * Canonical algorithm-indexed public-key collection.
    *
-   * The Base64 values in this map are the single source of truth. Legacy
-   * per-algorithm properties below are projections over this collection.
+   * Raw public-key bytes in this map are the single source of truth. Bytes
+   * are copied on ingress and egress; Base64 is created only at explicit
+   * serialization/export boundaries.
    */
-  #publicKeys = new Map<string, string>();
+  #publicKeys = new Map<string, Uint8Array>();
 
   /**
    * Human- or application-readable fingerprint identifying the contact's
@@ -117,11 +119,10 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
   /**
    * Legacy X25519 public-key wrapper.
    *
-   * @deprecated Use `getPublicKeyBytes(ContactKeyId.X25519)` or
-   * `getPublicKey(ContactKeyId.X25519)`.
+   * @deprecated Use `getPublicKey(ContactKeyId.X25519)`.
    */
   get publicKey(): X25519RawKey {
-    const raw = this.getPublicKeyBytes(ContactKeyId.X25519);
+    const raw = this.getPublicKey(ContactKeyId.X25519);
     if (!raw) {
       throw new MajikContactError(
         "Contact does not contain an X25519 public key",
@@ -136,7 +137,7 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * @deprecated Use `getPublicKey(ContactKeyId.ML_KEM_768)`.
    */
   get mlKey(): string {
-    return this.getPublicKey(ContactKeyId.ML_KEM_768) ?? "";
+    return this.getPublicKeyBase64(ContactKeyId.ML_KEM_768) ?? "";
   }
 
   /**
@@ -145,7 +146,7 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * @deprecated Use `getPublicKey(ContactKeyId.ED25519)`.
    */
   get edPublicKeyBase64(): string {
-    return this.getPublicKey(ContactKeyId.ED25519) ?? "";
+    return this.getPublicKeyBase64(ContactKeyId.ED25519) ?? "";
   }
 
   /**
@@ -154,7 +155,7 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * @deprecated Use `getPublicKey(ContactKeyId.ML_DSA_87)`.
    */
   get mlDsaPublicKeyBase64(): string {
-    return this.getPublicKey(ContactKeyId.ML_DSA_87) ?? "";
+    return this.getPublicKeyBase64(ContactKeyId.ML_DSA_87) ?? "";
   }
 
   /**
@@ -196,12 +197,12 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * ```ts
    * const contact = new MajikContact({
    *   id: "user-uuid",
-   *   publicKey,
-   *   mlKey: "ml-kem-public-key",
    *   fingerprint: "fingerprint",
-   *   meta: {
-   *     label: "Alice",
-   *   },
+   *   keys: [
+   *     { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBytes },
+   *     { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBytes },
+   *   ],
+   *   meta: { label: "Alice" },
    * });
    * ```
    */
@@ -217,8 +218,8 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
       const x25519 = this.assertPublicKey(data.publicKey);
       this.assertMLKey(data.mlKey);
 
-      this.#publicKeys.set(ContactKeyId.X25519, arrayToBase64(x25519));
-      this.#publicKeys.set(ContactKeyId.ML_KEM_768, data.mlKey);
+      this.#publicKeys.set(ContactKeyId.X25519, Uint8Array.from(x25519));
+      this.addInitialPublicKey(ContactKeyId.ML_KEM_768, data.mlKey);
 
       if (data.edPublicKeyBase64) {
         this.addInitialPublicKey(
@@ -249,8 +250,8 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
   }
 
   /**
-   * Validates and copies a V2 collection into the contact's canonical map.
-   * Duplicate identifiers are rejected rather than silently overwritten.
+   * Validates and copies a byte-native key collection into the contact's
+   * canonical map. Duplicate identifiers are rejected rather than overwritten.
    */
   private initializePublicKeys(entries: readonly ContactPublicKeyEntry[]): void {
     if (!Array.isArray(entries)) {
@@ -269,7 +270,7 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
           "keys",
         );
       }
-      this.validatePublicKeyEntry(entry.id, entry.publicKey);
+      this.validatePublicKeyBytes(entry.id, entry.publicKey);
       if (this.#publicKeys.has(entry.id)) {
         this.fail(
           `Duplicate public-key identifier: ${entry.id}`,
@@ -277,24 +278,17 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
           "keys",
         );
       }
-      this.#publicKeys.set(entry.id, entry.publicKey);
+      this.#publicKeys.set(entry.id, Uint8Array.from(entry.publicKey));
     }
   }
 
-  /** Add one already-validated key while adapting legacy constructor data. */
-  private addInitialPublicKey(id: string, publicKey: string): void {
-    // Older consumers supplied arbitrary string values in optional legacy
-    // fields. Preserve those values through the compatibility adapter.
-    this.validatePublicKeyEntry(id, publicKey, false);
-    this.#publicKeys.set(id, publicKey);
+  /** Decode a legacy Base64 field into the byte-native canonical map. */
+  private addInitialPublicKey(id: string, encoded: string): void {
+    this.#publicKeys.set(id, this.decodePublicKeyBase64(id, encoded));
   }
 
-  /** Validate the identifier and encoded public-key value without assuming an algorithm. */
-  private validatePublicKeyEntry(
-    id: string,
-    publicKey: string,
-    validateEncoding = true,
-  ): void {
+  /** Validate a key identifier and non-empty raw public-key bytes. */
+  private validatePublicKeyBytes(id: string, publicKey: Uint8Array): void {
     if (typeof id !== "string" || !isContactKeyId(id)) {
       this.fail(
         "Public-key identifier must be a valid namespaced string",
@@ -302,48 +296,87 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
         "keys",
       );
     }
-    if (typeof publicKey !== "string" || publicKey.length === 0) {
+    if (!(publicKey instanceof Uint8Array) || publicKey.byteLength === 0) {
       this.fail(
-        `Public key for ${id} must be a non-empty Base64 string`,
+        `Public key for ${id} must be a non-empty Uint8Array`,
         "INVALID_PUBLIC_KEY_VALUE",
         "keys",
       );
     }
-    if (validateEncoding && !isCanonicalBase64(publicKey)) {
+  }
+
+  /** Decode canonical Base64 at a legacy or serialization boundary. */
+  private decodePublicKeyBase64(id: string, encoded: string): Uint8Array {
+    if (typeof encoded !== "string" || !isCanonicalBase64(encoded)) {
       this.fail(
         `Public key for ${id} must be canonical Base64`,
         "INVALID_PUBLIC_KEY_ENCODING",
         "keys",
       );
     }
+
+    return Uint8Array.from(new Uint8Array(base64ToArrayBuffer(encoded)));
   }
 
   /**
-   * Returns the Base64-encoded public key for an identifier.
+   * Returns a defensive copy of the raw public-key bytes for an identifier.
+   *
+   * The in-memory API is byte-native. Base64 conversion is intentionally
+   * explicit through `getPublicKeyBase64()`.
    *
    * @param id - Known or future namespaced key identifier.
-   * @returns The encoded key, or `undefined` when the contact has no such key.
+   * @returns A new byte array, or `undefined` when the key is absent.
    */
-  getPublicKey(id: string): string | undefined {
+  getPublicKey(id: string): Uint8Array | undefined {
     if (typeof id !== "string" || !isContactKeyId(id)) {
       throw new MajikContactError(
         "Public-key identifier must be a valid namespaced string",
       );
     }
-    return this.#publicKeys.get(id);
+
+    const publicKey = this.#publicKeys.get(id);
+    return publicKey === undefined ? undefined : Uint8Array.from(publicKey);
   }
 
   /**
-   * Returns all public keys in deterministic identifier order.
+   * Returns one public key as canonical Base64 for storage or transport.
    *
-   * A fresh array and fresh entry objects are returned on every call.
+   * Prefer `getPublicKey()` for cryptographic operations that consume bytes.
+   *
+   * @param id - Known or future namespaced key identifier.
+   * @returns The Base64-encoded key, or `undefined` when the key is absent.
+   */
+  getPublicKeyBase64(id: string): string | undefined {
+    const publicKey = this.getPublicKey(id);
+    return publicKey === undefined ? undefined : arrayToBase64(publicKey);
+  }
+
+  /**
+   * Returns all public keys in deterministic identifier order as raw bytes.
+   *
+   * A fresh array, entry object, and byte array are returned on every call.
    */
   getPublicKeys(): ContactPublicKeyEntry[] {
     return [...this.#publicKeys.entries()]
       .sort(([left], [right]) =>
         left < right ? -1 : left > right ? 1 : 0,
       )
-      .map(([id, publicKey]) => ({ id: id as ContactPublicKeyEntry["id"], publicKey }));
+      .map(([id, publicKey]) => ({
+        id: id as ContactPublicKeyEntry["id"],
+        publicKey: Uint8Array.from(publicKey),
+      }));
+  }
+
+  /**
+   * Returns all public keys in deterministic order as canonical Base64 entries.
+   *
+   * This is the explicit string representation for persistence and transport.
+   */
+  getPublicKeysBase64(): SerializedContactPublicKeyEntry[] {
+    return this.getPublicKeys().map(({ id, publicKey }) => ({
+      id,
+      publicKey: arrayToBase64(publicKey),
+    }));
   }
 
   /**
@@ -405,14 +438,12 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
         );
       }
 
-      const publicKey = this.getPublicKey(id);
+      const publicKey = this.getPublicKeyBase64(id);
       if (publicKey === undefined) {
         throw new MajikContactError(
           `Contact does not contain the requested signer public key: ${id}`,
         );
       }
-      this.validatePublicKeyEntry(id, publicKey);
-
       seen.add(id);
       keys.push({ id: id as TKeyId, publicKey });
     }
@@ -438,23 +469,12 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
   }
 
   /**
-   * Returns a fresh byte array decoded from the selected Base64 public key.
+   * Returns the public key as a defensive byte-array copy.
    *
-   * This method copies the decoded bytes so callers cannot mutate the
-   * contact's canonical key collection through a returned buffer.
+   * @deprecated Use `getPublicKey()`.
    */
   getPublicKeyBytes(id: string): Uint8Array | undefined {
-    const encoded = this.getPublicKey(id);
-    if (encoded === undefined) return undefined;
-
-    try {
-      return new Uint8Array(base64ToArrayBuffer(encoded)).slice();
-    } catch (error) {
-      throw new MajikContactError(
-        `Failed to decode public key for ${id}`,
-        error,
-      );
-    }
+    return this.getPublicKey(id);
   }
 
   /**
@@ -465,10 +485,23 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    *
    * @returns The same contact instance for chaining.
    */
-  setPublicKey(id: string, publicKey: string): this {
-    this.validatePublicKeyEntry(id, publicKey);
-    this.#publicKeys.set(id, publicKey);
+  setPublicKey(id: string, publicKey: Uint8Array): this {
+    this.validatePublicKeyBytes(id, publicKey);
+    this.#publicKeys.set(id, Uint8Array.from(publicKey));
     return this;
+  }
+
+  /**
+   * Adds or replaces a public key from canonical Base64 input.
+   *
+   * Use this adapter when a caller receives an encoded key from JSON or an
+   * external API. New cryptographic code should prefer `setPublicKey()` with
+   * raw bytes.
+   *
+   * @returns The same contact instance for chaining.
+   */
+  setPublicKeyBase64(id: string, publicKey: string): this {
+    return this.setPublicKey(id, this.decodePublicKeyBase64(id, publicKey));
   }
 
   /**
@@ -858,7 +891,7 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * ```
    */
   async getAddress(): Promise<MajikKeyAddress> {
-    const address = this.getPublicKey(ContactKeyId.X25519);
+    const address = this.getPublicKeyBase64(ContactKeyId.X25519);
     if (address === undefined) {
       throw new MajikContactError(
         "Contact does not contain an X25519 public key",
@@ -892,11 +925,11 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
       id: this.id,
       label: this.meta?.label || "",
       fingerprint: this.fingerprint,
-      keys: this.getPublicKeys(),
-      publicKey: this.getPublicKey(ContactKeyId.X25519) ?? "",
-      mlKey: this.getPublicKey(ContactKeyId.ML_KEM_768) ?? "",
-      edPublicKeyBase64: this.getPublicKey(ContactKeyId.ED25519) ?? "",
-      mlDsaPublicKeyBase64: this.getPublicKey(ContactKeyId.ML_DSA_87) ?? "",
+      keys: this.getPublicKeysBase64(),
+      publicKey: this.getPublicKeyBase64(ContactKeyId.X25519) ?? "",
+      mlKey: this.getPublicKeyBase64(ContactKeyId.ML_KEM_768) ?? "",
+      edPublicKeyBase64: this.getPublicKeyBase64(ContactKeyId.ED25519) ?? "",
+      mlDsaPublicKeyBase64: this.getPublicKeyBase64(ContactKeyId.ML_DSA_87) ?? "",
     });
   }
 
@@ -924,13 +957,13 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
       schemaVersion: 2,
       id: this.id,
       fingerprint: this.fingerprint,
-      keys: this.getPublicKeys(),
+      keys: this.getPublicKeysBase64(),
       meta: { ...this.meta },
       majikah_registered: this.majikah_registered,
-      publicKeyBase64: this.getPublicKey(ContactKeyId.X25519) ?? "",
-      mlKey: this.getPublicKey(ContactKeyId.ML_KEM_768) ?? "",
-      edPublicKeyBase64: this.getPublicKey(ContactKeyId.ED25519) ?? "",
-      mlDsaPublicKeyBase64: this.getPublicKey(ContactKeyId.ML_DSA_87) ?? "",
+      publicKeyBase64: this.getPublicKeyBase64(ContactKeyId.X25519) ?? "",
+      mlKey: this.getPublicKeyBase64(ContactKeyId.ML_KEM_768) ?? "",
+      edPublicKeyBase64: this.getPublicKeyBase64(ContactKeyId.ED25519) ?? "",
+      mlDsaPublicKeyBase64: this.getPublicKeyBase64(ContactKeyId.ML_DSA_87) ?? "",
     });
   }
 
@@ -973,7 +1006,10 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
       return new MajikContact<TMeta>({
         id: normalized.id,
         fingerprint: normalized.fingerprint,
-        keys: normalized.keys,
+        keys: normalized.keys.map(({ id, publicKey }) => ({
+          id,
+          publicKey: Uint8Array.from(new Uint8Array(base64ToArrayBuffer(publicKey))),
+        })),
         meta: normalized.meta,
         majikah_registered: normalized.majikah_registered,
       });

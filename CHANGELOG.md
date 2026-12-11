@@ -7,10 +7,11 @@ All notable changes to Majik Contact are documented here. Version 1.0.0 is the f
 ### Added
 
 - Algorithm-indexed public-key storage using namespaced key identifiers and canonical `{ id, publicKey }` entries.
+- Byte-native in-memory public-key storage: `getPublicKey()` and `getPublicKeys()` return defensive `Uint8Array` copies.
 - Extensible identifier handling so unknown, well-formed future key identifiers survive V2 parsing and serialization.
 - Versioned V2 contact and contact-card schemas with `schemaVersion: 2`.
 - V1 normalization and migration helpers for legacy serialized contacts and contact cards.
-- Indexed key-management APIs for listing, lookup, byte access, existence checks, replacement, and removal.
+- Explicit Base64 accessors `getPublicKeyBase64()` and `getPublicKeysBase64()`, plus `setPublicKeyBase64()` for encoded input.
 - Structural `Majik Signature V2` expected-signer projection through `toExpectedSignerV2()`, with caller-selected algorithms and no runtime dependency on Majik Key or Majik Signature.
 - Defensive-copy behavior and deterministic key ordering for normalized data and exposed key collections.
 
@@ -24,7 +25,7 @@ All notable changes to Majik Contact are documented here. Version 1.0.0 is the f
 
 ### Migration
 
-- New integrations should construct contacts with the algorithm-indexed V2 API and use `getPublicKey()` / `getPublicKeys()` instead of deprecated fixed-field accessors.
+- New integrations should construct contacts with the algorithm-indexed V2 API using raw `Uint8Array` values. Use `getPublicKey()` / `getPublicKeys()` for runtime bytes and the explicit `*Base64` methods for serialized or transport strings.
 - Applications consuming serialized contacts should recognize `schemaVersion: 2` and read the canonical `keys` array; the fixed-field aliases are transitional compatibility fields.
 - See [MIGRATION_GUIDE.md](./MIGRATION_GUIDE.md) for V1-to-V2 examples and rollout guidance.
 

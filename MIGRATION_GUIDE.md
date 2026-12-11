@@ -34,7 +34,7 @@ V2 stores keys in one canonical array:
 }
 ```
 
-Every `publicKey` value in the V2 `keys` array is a non-empty, canonical Base64 encoding of public-key bytes. Contact validates the encoding and identifier structure, but does not enforce algorithm-specific byte lengths or decide whether a key is trusted or supported for an operation.
+Every `publicKey` value in the V2 serialized `keys` array is a non-empty, canonical Base64 encoding of public-key bytes. When a record is parsed, Contact decodes these strings into raw `Uint8Array` values for its in-memory model. New object-based construction also accepts raw bytes, not Base64 strings. Contact validates the representation and identifier structure, but does not enforce algorithm-specific byte lengths or decide whether a key is trusted or supported for an operation.
 
 Unknown, correctly namespaced identifiers are retained. This allows applications to preserve keys introduced by a newer Majik Key or other upstream library.
 
@@ -54,10 +54,10 @@ const contact = new MajikContact({
   id: "alice",
   fingerprint: existingFingerprint,
   keys: [
-    { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBase64 },
-    { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBase64 },
-    { id: ContactKeyId.ED25519, publicKey: ed25519PublicKeyBase64 },
-    { id: ContactKeyId.ML_DSA_87, publicKey: mlDsa87PublicKeyBase64 },
+    { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBytes },
+    { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBytes },
+    { id: ContactKeyId.ED25519, publicKey: ed25519PublicKeyBytes },
+    { id: ContactKeyId.ML_DSA_87, publicKey: mlDsa87PublicKeyBytes },
   ],
   meta: {
     label: "Alice",
@@ -68,8 +68,8 @@ const sameContact = MajikContact.create({
   id: "alice",
   fingerprint: existingFingerprint,
   keys: [
-    { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBase64 },
-    { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBase64 },
+    { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBytes },
+    { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBytes },
   ],
 });
 ```
@@ -90,7 +90,7 @@ const legacyContact = MajikContact.create(
 );
 ```
 
-The legacy X25519 value must be an `X25519RawKey` wrapper containing non-empty raw `Uint8Array` bytes. A live WebCrypto `CryptoKey` object is not accepted as a portable serialized key.
+The legacy X25519 value must be an `X25519RawKey` wrapper containing non-empty raw `Uint8Array` bytes. The legacy ML-KEM, Ed25519, and ML-DSA values remain Base64 strings. Contact validates and decodes those strings immediately into its byte-native in-memory key map. A live WebCrypto `CryptoKey` object is not accepted as a portable serialized key.
 
 The compatibility path maps the old fields to their corresponding identifiers. It does not recalculate the contact ID or fingerprint.
 
@@ -100,26 +100,32 @@ The old properties remain as deprecated accessors backed by the indexed key coll
 
 | Deprecated property | V2 replacement |
 | --- | --- |
-| `contact.publicKey.raw` | `contact.getPublicKeyBytes(ContactKeyId.X25519)` |
-| `contact.mlKey` | `contact.getPublicKey(ContactKeyId.ML_KEM_768)` |
-| `contact.edPublicKeyBase64` | `contact.getPublicKey(ContactKeyId.ED25519)` |
-| `contact.mlDsaPublicKeyBase64` | `contact.getPublicKey(ContactKeyId.ML_DSA_87)` |
+| `contact.publicKey.raw` | `contact.getPublicKey(ContactKeyId.X25519)` |
+| `contact.mlKey` | `contact.getPublicKeyBase64(ContactKeyId.ML_KEM_768)` |
+| `contact.edPublicKeyBase64` | `contact.getPublicKeyBase64(ContactKeyId.ED25519)` |
+| `contact.mlDsaPublicKeyBase64` | `contact.getPublicKeyBase64(ContactKeyId.ML_DSA_87)` |
 
 Example:
 
 ```ts
-const mlDsaKey = contact.getPublicKey(ContactKeyId.ML_DSA_87);
-const mlDsaBytes = contact.getPublicKeyBytes(ContactKeyId.ML_DSA_87);
+const mlDsaBytes = contact.getPublicKey(ContactKeyId.ML_DSA_87);
+const mlDsaBase64 = contact.getPublicKeyBase64(ContactKeyId.ML_DSA_87);
+const allKeys = contact.getPublicKeys();
+const serializedKeys = contact.getPublicKeysBase64();
 
 if (contact.hasPublicKey(ContactKeyId.X25519)) {
-  const address = await contact.getAddress();
+  const address = await contact.getAddress(); // Base64 address for compatibility
 }
 
-contact.setPublicKey(ContactKeyId.ML_DSA_65, mlDsa65PublicKeyBase64);
+// New runtime writes accept raw bytes.
+contact.setPublicKey(ContactKeyId.ML_DSA_65, mlDsa65PublicKeyBytes);
+
+// Use the explicit adapter for external Base64 input.
+contact.setPublicKeyBase64(ContactKeyId.ML_DSA_87, mlDsa87PublicKeyBase64);
 contact.removePublicKey(ContactKeyId.ML_DSA_65);
 ```
 
-`getPublicKeys()` returns a sorted defensive copy. `getPublicKeyBytes()` returns a new byte array. The legacy `publicKey` accessor also returns a defensive `{ raw }` copy and throws if X25519 is not present. The legacy string accessors return an empty string when their corresponding identifier is absent.
+`getPublicKey()` and `getPublicKeys()` return defensive `Uint8Array` copies. This keeps lookup and listing consistent: both expose raw bytes. `getPublicKeyBase64()` and `getPublicKeysBase64()` are the explicit encoded views. The old `getPublicKeyBytes()` method remains as a deprecated alias for `getPublicKey()`. The legacy `publicKey` accessor also returns a defensive `{ raw }` copy and throws if X25519 is not present. The legacy string accessors return Base64 values (or an empty string when their corresponding identifier is absent).
 
 ## 4. Read old records and write V2
 
@@ -129,7 +135,10 @@ No batch rewrite is required before upgrading the library. `MajikContact.fromJSO
 // storedRecord can be an unversioned V1 object or a schemaVersion: 2 object.
 const contact = MajikContact.fromJSON(storedRecord);
 
-// Saving emits V2 while retaining the old alias fields.
+// Runtime keys are Uint8Array values after parsing.
+const x25519Bytes = contact.getPublicKey(ContactKeyId.X25519);
+
+// Saving emits V2 with Base64 key strings and the old alias fields.
 const upgradedRecord = await contact.toJSON();
 await storage.save(upgradedRecord);
 ```
@@ -148,7 +157,7 @@ const migrated = migrateMajikContactV1ToV2(v1Record);
 const normalized = normalizeSerializedMajikContact(storedRecord);
 ```
 
-V1 key strings are copied without decoding and re-encoding, but they must already be canonical Base64 to satisfy the V2 contract. A malformed legacy key string is rejected; it is not guessed, rewritten, or silently dropped. Correct the source data explicitly before migrating it.
+V1 key strings are validated as canonical Base64 during migration. The runtime parser then decodes them into bytes; serialization re-encodes the same key material as canonical Base64. A malformed legacy key string is rejected; it is not guessed, rewritten, or silently dropped. Correct the source data explicitly before migrating it.
 
 ### Contact-card migration
 
