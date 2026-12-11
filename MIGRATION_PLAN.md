@@ -1,6 +1,6 @@
 # Crypto-Agile Contact Migration Roadmap
 
-> **Status:** Byte-native runtime key storage is being finalized for the unreleased 1.0.0 API; the Contact-side Phase 5 Signature V2 adapter is merged; downstream upgrades remain gated on npm publication  
+> **Status:** Byte-native API and Contact-side Signature V2 adapter are merged; final security-hardening PR is in progress before the first stable npm publish; downstream upgrades remain gated on publication  
 > **Last updated:** 2026-12-12  
 > **Source of truth:** This document tracks the complete migration of Majik Contact to an algorithm-indexed, versioned contact model. Update it in every follow-up PR; do not let the checklist drift from the implementation.
 
@@ -373,6 +373,26 @@ Downstream audit and sequencing:
 - [ ] Schedule removal of legacy aliases only for a clearly announced breaking release.
 - [ ] Mark this roadmap complete only when the published release and downstream migration criteria are satisfied.
 
+### Phase 8 — Pre-release security hardening
+
+- [x] Publish a single source of truth for bounded input limits in `SECURITY_LIMITS`.
+- [x] Bound contact IDs, fingerprints, public-key count, per-key bytes, and aggregate key bytes; reject oversized Base64 before decoding.
+- [x] Validate untrusted records and key arrays as plain data objects/dense arrays; reject accessors, sparse arrays, duplicate IDs, and invalid schema aliases.
+- [x] Deep-copy and bound metadata; reject cycles, accessors, unsupported values, excessive depth/size, and prototype-pollution property names.
+- [x] Bound contact-group IDs, names, descriptions, membership arrays, set-operation inputs, and aggregate group membership.
+- [x] Bound photo payloads, restrict accepted photo MIME types to raster formats, respect typed-array view bounds, and remove implicit HTTP(S) fetching.
+- [x] Prevent stale asynchronous photo normalization from overwriting newer state or a subsequent `clearPhoto()`.
+- [x] Revalidate mutable contact/group metadata and photo payloads before serialization.
+- [x] Add adversarial regression coverage for oversized values, hostile accessors, sparse arrays, prototype pollution, cycles, invalid photos, state races, and atomic group operations.
+- [x] Document the trust boundary, enforced limits, and remaining application responsibilities in `SECURITY.md`.
+- [ ] Verify the complete Node.js 20/22 CI matrix and security checks on the final PR head.
+
+Implementation notes:
+- Security limits are structural/resource guards, not cryptographic key-size validation. Contact remains algorithm-agnostic.
+- Automatic photo URL fetching is removed. Consumers that need remote photos must retrieve them through an application-controlled egress policy and pass bounded bytes or a Blob.
+- JavaScript does not provide deterministic zeroization or global memory-leak prevention. Contact stores public keys only; the controls bound inputs and reduce accidental aliasing and memory/CPU amplification.
+- Contact cannot establish identity trust or protect unsafe output rendering. Applications must authenticate contact sources and contextually escape metadata when displaying or using it in commands/queries.
+
 ## 6. Acceptance criteria
 
 The migration is complete when all of the following are true:
@@ -407,4 +427,4 @@ For every implementation PR:
 
 ---
 
-**Current progress:** Phases 0–4 are complete. The Contact-side Phase 5 Signature V2 adapter and initial ecosystem audit are merged (PR #6; Node.js 20 and 22, 344 tests per runtime). The source tree is aligned to the first stable `1.0.0` release, while the currently published npm package remains `0.2.0`. The byte-native runtime/API refinement is included before the first stable tag; downstream package integrations remain gated on publishing `v1.0.0`.
+**Current progress:** Contact V2, byte-native runtime key storage, and the Contact-side Phase 5 Signature V2 adapter are merged. This branch adds Phase 8 pre-release hardening; final CI validation is pending. The source tree targets the first stable `1.0.0` release, while the published npm package remains `0.2.0`. Downstream package integrations remain gated on publishing `v1.0.0`.
