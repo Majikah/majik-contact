@@ -224,44 +224,46 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
     if (!isPlainDataRecord(data)) {
       throw new MajikContactError("Contact input must be a plain data object");
     }
-    this.assertId(data.id);
-    this.assertFingerprint(data.fingerprint);
+    const contactData =
+      data as MajikContactData<TMeta> | MajikContactDataV2<TMeta>;
+    this.assertId(contactData.id);
+    this.assertFingerprint(contactData.fingerprint);
 
-    if ("keys" in data) {
-      this.initializePublicKeys(data.keys);
+    if ("keys" in contactData) {
+      this.initializePublicKeys(contactData.keys);
     } else {
-      const x25519 = this.assertPublicKey(data.publicKey);
-      this.assertMLKey(data.mlKey);
+      const x25519 = this.assertPublicKey(contactData.publicKey);
+      this.assertMLKey(contactData.mlKey);
 
       this.#publicKeys.set(ContactKeyId.X25519, x25519.slice());
-      this.addInitialPublicKey(ContactKeyId.ML_KEM_768, data.mlKey);
+      this.addInitialPublicKey(ContactKeyId.ML_KEM_768, contactData.mlKey);
 
-      if (data.edPublicKeyBase64) {
+      if (contactData.edPublicKeyBase64) {
         this.addInitialPublicKey(
           ContactKeyId.ED25519,
-          data.edPublicKeyBase64,
+          contactData.edPublicKeyBase64,
         );
       }
-      if (data.mlDsaPublicKeyBase64) {
+      if (contactData.mlDsaPublicKeyBase64) {
         this.addInitialPublicKey(
           ContactKeyId.ML_DSA_87,
-          data.mlDsaPublicKeyBase64,
+          contactData.mlDsaPublicKeyBase64,
         );
       }
     }
 
     if (
-      data.majikah_registered !== undefined &&
-      typeof data.majikah_registered !== "boolean"
+      contactData.majikah_registered !== undefined &&
+      typeof contactData.majikah_registered !== "boolean"
     ) {
       throw new MajikContactError("Majikah registration status must be a boolean");
     }
 
-    this.id = data.id;
-    this.fingerprint = data.fingerprint;
-    this.majikah_registered = data.majikah_registered;
+    this.id = contactData.id;
+    this.fingerprint = contactData.fingerprint;
+    this.majikah_registered = contactData.majikah_registered;
 
-    const suppliedMeta = cloneContactMetadata<TMeta>(data.meta);
+    const suppliedMeta = cloneContactMetadata<TMeta>(contactData.meta);
     this.meta = {
       label: "",
       notes: "",
@@ -1069,7 +1071,8 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * ```
    */
   async toContactCard(): Promise<MajikContactCardV2> {
-    const safeMeta = cloneContactMetadata<TMeta>(this.meta) ?? {};
+    const safeMeta =
+      (cloneContactMetadata<TMeta>(this.meta) ?? {}) as TMeta;
     return normalizeMajikContactCard({
       schemaVersion: 2,
       id: this.id,
@@ -1103,7 +1106,8 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * ```
    */
   async toJSON(): Promise<SerializedMajikContactV2<TMeta>> {
-    const safeMeta = cloneContactMetadata<TMeta>(this.meta) ?? {};
+    const safeMeta =
+      (cloneContactMetadata<TMeta>(this.meta) ?? {}) as TMeta;
     return normalizeSerializedMajikContact({
       schemaVersion: 2,
       id: this.id,
