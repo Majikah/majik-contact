@@ -269,7 +269,7 @@ Status legend: `[ ]` pending · `[x]` completed · `[~]` in progress · `[-]` in
 - [x] Add the canonical algorithm-indexed byte-native public-key collection as the contact's single source of truth.
 - [x] Add APIs to retrieve one key, list keys, export Base64 representations, test for a key, set/replace a key from bytes or Base64, and remove a key.
 - [x] Implement deterministic identifier ordering, duplicate-ID rejection during indexed construction, and upsert behavior for `setPublicKey`.
-- [x] Ensure callers cannot mutate the internal key-entry collection or decoded byte arrays returned by helpers.
+- [x] Ensure callers cannot mutate the internal key-entry collection or byte arrays returned by getters.
 - [x] Map the four existing fixed keys into their canonical identifiers while retaining the legacy constructor and positional factory.
 
 Implementation details:
