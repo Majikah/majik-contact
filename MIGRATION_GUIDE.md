@@ -13,7 +13,7 @@ V1 stored each supported key in a dedicated field:
 | `edPublicKeyBase64` | `classic:ed25519` |
 | `mlDsaPublicKeyBase64` | `pq:ml-dsa-87` |
 
-V2 stores keys in one canonical array:
+Serialized V2 stores keys in one canonical array. Live `MajikContact` instances hold those same key values as raw bytes:
 
 ```ts
 {
