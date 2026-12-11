@@ -469,13 +469,6 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
   }
 
   /**
-   * Returns a fresh byte array decoded from the selected Base64 public key.
-   *
-   * This method copies the decoded bytes so callers cannot mutate the
-   * contact's canonical key collection through a returned buffer.
-   */
-  /** @deprecated Use getPublicKey(); both return a defensive Uint8Array copy. */
-  /**
    * Returns the public key as a defensive byte-array copy.
    *
    * @deprecated Use `getPublicKey()`.
