@@ -326,7 +326,7 @@ describe("versioned contact cards", () => {
     const contact = new MajikContact({
       id: "pqc-only-card",
       fingerprint: "pqc-only-fingerprint",
-      keys: [{ id: "pq:ml-kem-768", publicKey: "a2Vt" }],
+      keys: [{ id: "pq:ml-kem-768", publicKey: base64ToUint8Array("a2Vt") }],
     });
 
     const card = await contact.toContactCard();
