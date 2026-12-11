@@ -94,11 +94,11 @@ The legacy `MajikContactData` constructor shape and positional `MajikContact.cre
 const legacyContact = MajikContact.create(
   "alice",
   { raw: x25519PublicKeyBytes },
-  mlKem768PublicKeyBytes,
+  mlKem768PublicKeyBase64,
   existingFingerprint,
   { label: "Alice" },
-  ed25519PublicKeyBytes,
-  mlDsa87PublicKeyBytes,
+  ed25519PublicKeyBase64,
+  mlDsa87PublicKeyBase64,
 );
 ```
 
