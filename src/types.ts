@@ -127,14 +127,15 @@ export interface X25519RawKey {
 /**
  * A public key stored on a contact and identified by a namespaced algorithm ID.
  *
- * `publicKey` contains Base64-encoded public-key bytes. Unknown future IDs are
+ * `publicKey` contains raw public-key bytes. Unknown future IDs are
  * intentionally representable so older Contact versions can preserve them.
+ * Instances own a defensive copy of every byte array.
  */
 export interface ContactPublicKeyEntry {
   /** Known or future namespaced key identifier. */
   id: ContactKeyIdentifier;
-  /** Base64-encoded public-key bytes. */
-  publicKey: string;
+  /** Raw public-key bytes held by the in-memory Contact model. */
+  publicKey: Uint8Array;
 }
 
 /**
@@ -159,8 +160,9 @@ export interface ContactExpectedSignerV2<TKeyId extends string = string> {
  * Initialization data for the algorithm-indexed contact model.
  *
  * Unlike the legacy `MajikContactData` shape, all public keys are supplied in
- * one `keys` collection. The collection is copied and normalized by the
- * `MajikContact` constructor.
+ * one `keys` collection. Each key is supplied as raw `Uint8Array` bytes;
+ * Base64 is reserved for serialized JSON and contact-card representations.
+ * The collection is copied and normalized by the `MajikContact` constructor.
  *
  * @typeParam TMeta - Application-specific contact metadata.
  */
@@ -171,7 +173,7 @@ export interface MajikContactDataV2<
   id: string;
   /** Existing cryptographic identity fingerprint. */
   fingerprint: string;
-  /** Public-key entries indexed by their namespaced identifier. */
+  /** Public-key entries indexed by their namespaced identifier. Each value contains raw bytes. */
   keys: readonly ContactPublicKeyEntry[];
   /** Optional partial metadata. */
   meta?: Partial<TMeta>;
