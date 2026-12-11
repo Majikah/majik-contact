@@ -10,7 +10,6 @@ import {
 } from "vitest";
 
 import { MajikContact } from "../src/contacts/majik-contact";
-import { ContactKeyId } from "../src/key-id";
 import { MajikContactGroup } from "../src/contacts/majik-contact-group";
 import { MajikContactError, MajikContactGroupError } from "../src/errors";
 import {
