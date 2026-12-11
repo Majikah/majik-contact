@@ -188,7 +188,17 @@ export async function normalizePhotoToBase64(input: unknown): Promise<string> {
     const mime = input.type
       ? assertSafeImageMimeType(input.type)
       : "image/jpeg";
-    const bytes = new Uint8Array(await input.arrayBuffer());
+    const buffer = await input.arrayBuffer();
+    if (
+      !(buffer instanceof ArrayBuffer) ||
+      buffer.byteLength === 0 ||
+      buffer.byteLength > SECURITY_LIMITS.maxGroupPhotoBytes
+    ) {
+      throw new MajikContactGroupError(
+        "Photo Blob returned empty or oversized bytes",
+      );
+    }
+    const bytes = new Uint8Array(buffer);
     return `data:${mime};base64,${bytesToBase64(bytes)}`;
   }
 
