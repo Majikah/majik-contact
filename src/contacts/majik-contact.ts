@@ -56,8 +56,10 @@ function isCanonicalBase64(value: string): boolean {
  * A contact is identified by its application-level `id`, public-key
  * fingerprint, and an algorithm-indexed collection of public keys. Known and
  * future namespaced key identifiers can be represented without changing the
- * contact model. Contact stores public-key material; it does not implement
- * cryptographic operations or validate whether a stored key is trusted.
+ * contact model. Live instances store public keys as raw `Uint8Array` bytes;
+ * Base64 is used only at serialized and explicitly encoded API boundaries.
+ * Contact does not implement cryptographic operations or validate whether a
+ * stored key is trusted.
  *
  * @typeParam TMeta - Metadata shape associated with the contact. It must extend
  * {@link MajikContactMeta} and may contain additional application-specific
@@ -78,10 +80,10 @@ function isCanonicalBase64(value: string): boolean {
  *   id: "user-uuid",
  *   fingerprint: "existing-identity-fingerprint",
  *   keys: [
- *     { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBase64 },
- *     { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBase64 },
- *     { id: ContactKeyId.ED25519, publicKey: ed25519PublicKeyBase64 },
- *     { id: ContactKeyId.ML_DSA_87, publicKey: mlDsa87PublicKeyBase64 },
+ *     { id: ContactKeyId.X25519, publicKey: x25519PublicKeyBytes },
+ *     { id: ContactKeyId.ML_KEM_768, publicKey: mlKem768PublicKeyBytes },
+ *     { id: ContactKeyId.ED25519, publicKey: ed25519PublicKeyBytes },
+ *     { id: ContactKeyId.ML_DSA_87, publicKey: mlDsa87PublicKeyBytes },
  *   ],
  *   meta: { label: "Alice", notes: "Met at the conference" },
  * });
@@ -185,7 +187,7 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    *
    * Metadata defaults are applied automatically for omitted fields.
    *
-   * @param data - Algorithm-indexed V2 data or the legacy fixed-field V1 constructor data.
+   * @param data - Raw-byte algorithm-indexed V2 data or legacy fixed-field V1 constructor data.
    *
    * @throws {@link MajikContactError}
    * Thrown when identity fields or supplied public-key entries are invalid.
@@ -193,7 +195,7 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * @remarks
    * The legacy {@link MajikContactData} constructor path remains available for
    * Majik Key and existing applications. New code should pass
-   * {@link MajikContactDataV2}.
+   * {@link MajikContactDataV2}, whose indexed keys contain raw Uint8Array bytes.
    *
    * @example
    * ```ts
