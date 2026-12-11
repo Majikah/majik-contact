@@ -14,7 +14,13 @@ import {
   MajikContactGroupSetOptions,
   SerializedMajikContactGroup,
 } from "../types.js";
-import { isSystemGroupId, normalizePhotoToBase64 } from "../utils.js";
+import {
+  isSystemGroupId,
+  normalizePhotoToBase64,
+  validatePhotoDataUrl,
+} from "../utils.js";
+import { SECURITY_LIMITS } from "../security-limits.js";
+import { isDenseDataArray, isPlainDataRecord } from "../security.js";
 
 /* -------------------------------
  * MajikContactGroup Class
@@ -128,18 +134,46 @@ export class MajikContactGroup {
    * ```
    */
   constructor(data: MajikContactGroupData) {
+    if (!isPlainDataRecord(data)) {
+      throw new MajikContactGroupError("Group input must be a plain data object");
+    }
+    if (data.meta !== undefined && !isPlainDataRecord(data.meta)) {
+      throw new MajikContactGroupError("Group metadata must be a plain data object");
+    }
     this.assertId(data.id);
 
     this.id = data.id;
+    if (data.isSystem !== undefined && typeof data.isSystem !== "boolean") {
+      throw new MajikContactGroupError("Group isSystem flag must be a boolean");
+    }
     this.isSystem = data.isSystem ?? false;
 
+    const inputMeta = data.meta ?? {};
+    const name = inputMeta.name ?? "";
+    const description = inputMeta.description ?? "";
+    const photoBase64 = inputMeta.photoBase64 ?? null;
+    const createdAt = inputMeta.createdAt ?? new Date().toISOString();
+    const updatedAt = inputMeta.updatedAt ?? new Date().toISOString();
+    const color = inputMeta.color;
+
+    if (typeof description !== "string" || description.length > SECURITY_LIMITS.maxGroupDescriptionLength) {
+      throw new MajikContactGroupError("Group description exceeds the permitted length");
+    }
+    if (typeof createdAt !== "string" || createdAt.length > 128 || typeof updatedAt !== "string" || updatedAt.length > 128) {
+      throw new MajikContactGroupError("Group timestamps must be bounded strings");
+    }
+    if (color !== undefined && (typeof color !== "string" || color.length > SECURITY_LIMITS.maxGroupColorLength)) {
+      throw new MajikContactGroupError("Group color exceeds the permitted length");
+    }
+    if (photoBase64 !== null) validatePhotoDataUrl(photoBase64);
+
     this.meta = {
-      name: data.meta?.name ?? "",
-      description: data.meta?.description ?? "",
-      photoBase64: data.meta?.photoBase64 ?? null,
-      createdAt: data.meta?.createdAt ?? new Date().toISOString(),
-      updatedAt: data.meta?.updatedAt ?? new Date().toISOString(),
-      color: data.meta?.color ?? undefined,
+      name,
+      description,
+      photoBase64,
+      createdAt,
+      updatedAt,
+      color,
     };
 
     // System groups always get their locked names — user-supplied names are ignored
@@ -289,8 +323,11 @@ export class MajikContactGroup {
    * Thrown when `description` is not a string.
    */
   updateDescription(description: string): this {
-    if (typeof description !== "string") {
-      throw new MajikContactGroupError("Description must be a string");
+    if (
+      typeof description !== "string" ||
+      description.length > SECURITY_LIMITS.maxGroupDescriptionLength
+    ) {
+      throw new MajikContactGroupError("Description must be a bounded string");
     }
     this.meta.description = description.trim();
     this.updateTimestamp();
@@ -312,6 +349,9 @@ export class MajikContactGroup {
    * ```
    */
   setColor(color?: string): this {
+    if (color !== undefined && (typeof color !== "string" || color.length > SECURITY_LIMITS.maxGroupColorLength)) {
+      throw new MajikContactGroupError("Color must be a bounded string");
+    }
     this.meta.color = color?.trim();
     this.updateTimestamp();
     return this;
@@ -338,7 +378,6 @@ export class MajikContactGroup {
    *
    * - Base64 strings
    * - Data URLs
-   * - HTTP URLs
    * - `Blob`
    * - `ArrayBuffer`
    * - `Uint8Array`
@@ -349,7 +388,8 @@ export class MajikContactGroup {
    *
    * @throws {@link MajikContactGroupError}
    * Thrown when the input is `null` or `undefined`, or when photo normalization
-   * fails.
+   * fails. Remote URLs are not fetched automatically; use an application-controlled
+   * network policy and pass the retrieved bytes.
    *
    * @example
    * ```ts
@@ -429,6 +469,11 @@ export class MajikContactGroup {
         `Contact "${contactId}" is already a member of group "${this.meta.name}"`,
       );
     }
+    if (this.memberIds.size >= SECURITY_LIMITS.maxGroupMembers) {
+      throw new MajikContactGroupError(
+        `Group cannot contain more than ${SECURITY_LIMITS.maxGroupMembers} members`,
+      );
+    }
     this.memberIds.add(contactId);
     this.updateTimestamp();
     return this;
@@ -455,6 +500,11 @@ export class MajikContactGroup {
   addMemberIfAbsent(contactId: string): this {
     this.assertContactId(contactId);
     if (!this.memberIds.has(contactId)) {
+      if (this.memberIds.size >= SECURITY_LIMITS.maxGroupMembers) {
+        throw new MajikContactGroupError(
+          `Group cannot contain more than ${SECURITY_LIMITS.maxGroupMembers} members`,
+        );
+      }
       this.memberIds.add(contactId);
       this.updateTimestamp();
     }
@@ -484,6 +534,11 @@ export class MajikContactGroup {
    */
   addMembers(contactIds: string[]): this {
     this.assertMemberIds(contactIds);
+    if (this.memberIds.size + contactIds.length > SECURITY_LIMITS.maxGroupMembers) {
+      throw new MajikContactGroupError(
+        `Group cannot contain more than ${SECURITY_LIMITS.maxGroupMembers} members`,
+      );
+    }
     const duplicates = contactIds.filter((id) => this.memberIds.has(id));
     if (duplicates.length > 0) {
       throw new MajikContactGroupError(
@@ -832,6 +887,12 @@ export class MajikContactGroup {
         "mergeWith requires at least one other group",
       );
     }
+    if (others.length > SECURITY_LIMITS.maxGroupsPerSetOperation) {
+      throw new MajikContactGroupError(
+        `mergeWith accepts at most ${SECURITY_LIMITS.maxGroupsPerSetOperation} groups`,
+      );
+    }
+    const merged = new Set(this.memberIds);
     for (let i = 0; i < others.length; i++) {
       if (!(others[i] instanceof MajikContactGroup)) {
         throw new MajikContactGroupError(
@@ -839,9 +900,15 @@ export class MajikContactGroup {
         );
       }
       for (const id of others[i].memberIds) {
-        this.memberIds.add(id); // Set silently ignores duplicates
+        merged.add(id);
+        if (merged.size > SECURITY_LIMITS.maxGroupMembers) {
+          throw new MajikContactGroupError(
+            `Group cannot contain more than ${SECURITY_LIMITS.maxGroupMembers} members`,
+          );
+        }
       }
     }
+    this.memberIds = merged;
     this.updateTimestamp();
     return this;
   }
@@ -874,6 +941,11 @@ export class MajikContactGroup {
     if (!others || others.length === 0) {
       throw new MajikContactGroupError(
         "intersectWith requires at least one other group",
+      );
+    }
+    if (others.length > SECURITY_LIMITS.maxGroupsPerSetOperation) {
+      throw new MajikContactGroupError(
+        `intersectWith accepts at most ${SECURITY_LIMITS.maxGroupsPerSetOperation} groups`,
       );
     }
     for (let i = 0; i < others.length; i++) {
@@ -911,9 +983,10 @@ export class MajikContactGroup {
    * ```
    */
   toJSON(): SerializedMajikContactGroup {
+    const meta = this.getValidatedMetaSnapshot();
     return {
       id: this.id,
-      meta: { ...this.meta },
+      meta,
       memberIds: this.listMemberIds(),
       isSystem: this.isSystem,
     };
@@ -939,11 +1012,7 @@ export class MajikContactGroup {
    * ```
    */
   static fromJSON(serialized: SerializedMajikContactGroup): MajikContactGroup {
-    if (
-      !serialized ||
-      typeof serialized !== "object" ||
-      Array.isArray(serialized)
-    ) {
+    if (!isPlainDataRecord(serialized)) {
       throw new MajikContactGroupError("Invalid serialized group data");
     }
     try {
@@ -960,6 +1029,69 @@ export class MajikContactGroup {
         err,
       );
     }
+  }
+
+  /**
+   * Creates a validated detached metadata snapshot for serialization.
+   *
+   * Public metadata remains mutable for API compatibility, so every export
+   * revalidates its fields and photo data URL before returning a payload.
+   */
+  private getValidatedMetaSnapshot(): MajikContactGroupMeta {
+    if (!isPlainDataRecord(this.meta)) {
+      throw new MajikContactGroupError("Group metadata must be a plain data object");
+    }
+
+    const {
+      name,
+      description,
+      photoBase64,
+      createdAt,
+      updatedAt,
+      color,
+    } = this.meta;
+
+    if (typeof name !== "string" || name.length > 64) {
+      throw new MajikContactGroupError("Group name is invalid or too long");
+    }
+    if (
+      typeof description !== "string" ||
+      description.length > SECURITY_LIMITS.maxGroupDescriptionLength
+    ) {
+      throw new MajikContactGroupError("Group description exceeds the permitted length");
+    }
+    if (
+      typeof createdAt !== "string" ||
+      createdAt.length > 128 ||
+      typeof updatedAt !== "string" ||
+      updatedAt.length > 128
+    ) {
+      throw new MajikContactGroupError("Group timestamps must be bounded strings");
+    }
+    if (
+      color !== undefined &&
+      (typeof color !== "string" || color.length > SECURITY_LIMITS.maxGroupColorLength)
+    ) {
+      throw new MajikContactGroupError("Group color exceeds the permitted length");
+    }
+    if (photoBase64 !== null) validatePhotoDataUrl(photoBase64);
+
+    if (this.isSystem && isSystemGroupId(this.id)) {
+      if (name !== SYSTEM_GROUP_NAMES[this.id as SystemGroupId]) {
+        throw new MajikContactGroupError("System group name integrity check failed");
+      }
+    } else {
+      this.assertName(name);
+    }
+
+    return {
+      name,
+      description,
+      photoBase64,
+      createdAt,
+      updatedAt,
+      color,
+    };
   }
 
   /* ================================
@@ -986,8 +1118,14 @@ export class MajikContactGroup {
    * @internal
    */
   private assertId(id: string): void {
-    if (!id || typeof id !== "string" || id.trim().length === 0) {
-      throw new MajikContactGroupError("Group ID must be a non-empty string");
+    if (
+      !id ||
+      typeof id !== "string" ||
+      id.trim().length === 0 ||
+      id.length > SECURITY_LIMITS.maxGroupIdLength ||
+      /[\\u0000-\\u001f\\u007f]/.test(id)
+    ) {
+      throw new MajikContactGroupError("Group ID must be a bounded non-empty string without control characters");
     }
   }
 
@@ -1035,8 +1173,14 @@ export class MajikContactGroup {
    * @internal
    */
   private assertContactId(id: string): void {
-    if (!id || typeof id !== "string" || id.trim().length === 0) {
-      throw new MajikContactGroupError("Contact ID must be a non-empty string");
+    if (
+      !id ||
+      typeof id !== "string" ||
+      id.trim().length === 0 ||
+      id.length > SECURITY_LIMITS.maxContactIdLength ||
+      /[\\u0000-\\u001f\\u007f]/.test(id)
+    ) {
+      throw new MajikContactGroupError("Contact ID must be a bounded non-empty string without control characters");
     }
   }
 
@@ -1054,16 +1198,23 @@ export class MajikContactGroup {
    * @internal
    */
   private assertMemberIds(ids: string[]): void {
-    if (!Array.isArray(ids)) {
-      throw new MajikContactGroupError("Member IDs must be an array");
+    if (!isDenseDataArray(ids)) {
+      throw new MajikContactGroupError("Member IDs must be a dense array");
     }
-    ids.forEach((id, index) => {
-      if (!id || typeof id !== "string" || id.trim().length === 0) {
+    if (ids.length > SECURITY_LIMITS.maxGroupMembers) {
+      throw new MajikContactGroupError(
+        `A group cannot contain more than ${SECURITY_LIMITS.maxGroupMembers} members`,
+      );
+    }
+    for (let index = 0; index < ids.length; index += 1) {
+      try {
+        this.assertContactId(ids[index]!);
+      } catch {
         throw new MajikContactGroupError(
-          `Invalid member ID at index ${index}: must be a non-empty string`,
+          `Invalid member ID at index ${index}: must be a bounded non-empty string`,
         );
       }
-    });
+    }
     const unique = new Set(ids);
     if (unique.size !== ids.length) {
       throw new MajikContactGroupError(
@@ -1095,9 +1246,14 @@ export class MajikContactGroup {
     MajikContactGroup,
     ...MajikContactGroup[],
   ] {
-    if (!Array.isArray(groups)) {
+    if (!isDenseDataArray(groups)) {
       throw new MajikContactGroupError(
-        `${operationName}: expected an array of MajikContactGroup instances`,
+        `${operationName}: expected a dense array of MajikContactGroup instances`,
+      );
+    }
+    if (groups.length > SECURITY_LIMITS.maxGroupsPerSetOperation) {
+      throw new MajikContactGroupError(
+        `${operationName}: accepts at most ${SECURITY_LIMITS.maxGroupsPerSetOperation} groups`,
       );
     }
     if (groups.length < 2) {
