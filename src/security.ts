@@ -39,9 +39,8 @@ export function isPlainDataRecord(value: unknown): value is Record<string, unkno
 
 /** Ensures an array is dense, ordinary, and has no custom/accessor properties. */
 export function isDenseDataArray(value: unknown): value is unknown[] {
-  if (!Array.isArray(value)) return false;
-
   try {
+    if (!Array.isArray(value)) return false;
     if (Object.getPrototypeOf(value) !== Array.prototype) return false;
     const keys = Reflect.ownKeys(value);
     if (keys.length !== value.length + 1 || !keys.includes("length")) return false;
