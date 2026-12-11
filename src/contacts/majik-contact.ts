@@ -96,7 +96,7 @@ export class MajikContact<TMeta extends MajikContactMeta = MajikContactMeta> {
    * The Base64 values in this map are the single source of truth. Legacy
    * per-algorithm properties below are projections over this collection.
    */
-  readonly #publicKeys = new Map<string, string>();
+  #publicKeys = new Map<string, string>();
 
   /**
    * Human- or application-readable fingerprint identifying the contact's
