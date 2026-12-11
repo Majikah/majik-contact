@@ -21,7 +21,7 @@ A lightweight, versioned contact and public-identity model for the Majikah ecosy
 
 ## Features
 
-- **Algorithm-indexed keys:** one canonical `keys` collection using `{ id, publicKey }` entries.
+- **Algorithm-indexed keys:** one canonical in-memory `keys` collection using `{ id, publicKey: Uint8Array }` entries; serialized V2 keys use Base64 strings.
 - **Versioned serialization:** V2 records are emitted with `schemaVersion: 2`; legacy unversioned V1 records remain readable.
 - **Forward compatibility:** unknown, well-formed namespaced identifiers are preserved.
 - **Hybrid and post-quantum representation:** store multiple classical and post-quantum public keys on the same contact.
