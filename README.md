@@ -8,17 +8,24 @@ A lightweight, versioned contact and public-identity model for the Majikah ecosy
 
 ## Contents
 
-- [Features](#features)
-- [Installation](#installation)
-- [Create a V2 contact](#create-a-v2-contact)
-- [Manage public keys](#manage-public-keys)
-- [Serialize and restore contacts](#serialize-and-restore-contacts)
-- [Legacy compatibility](#legacy-compatibility)
-- [Majik Message identity adapter](#majik-message-identity-adapter)
-- [Contact groups](#contact-groups)
-- [Security and input limits](#security-and-input-limits)
-- [Migration and API reference](#migration-and-api-reference)
-- [Related projects](#related-projects)
+- [Majik Contact](#majik-contact)
+  - [Contents](#contents)
+  - [Features](#features)
+  - [Installation](#installation)
+  - [Create a V2 contact](#create-a-v2-contact)
+  - [Manage public keys](#manage-public-keys)
+  - [Build a Majik Signature V2 expected signer](#build-a-majik-signature-v2-expected-signer)
+  - [Serialize and restore contacts](#serialize-and-restore-contacts)
+  - [Legacy compatibility](#legacy-compatibility)
+  - [Majik Message identity adapter](#majik-message-identity-adapter)
+  - [Contact groups](#contact-groups)
+  - [Security and input limits](#security-and-input-limits)
+  - [Migration and API reference](#migration-and-api-reference)
+  - [Related projects](#related-projects)
+  - [Contributing](#contributing)
+  - [License](#license)
+  - [Author](#author)
+  - [Contact](#contact)
 
 ## Features
 
@@ -257,11 +264,20 @@ Issues and contributions are welcome. See the repository's issue tracker and pul
 
 [Apache-2.0](LICENSE) — free for personal and commercial use.
 
+---
+
 ## Author
 
 Developed by **Josef Elijah Fabian (Zelijah)** | [Majikah Solutions OPC](https://majikah.solutions/about)
 
-- GitHub: [jedlsf](https://github.com/jedlsf)
-- Repository: [Majikah/majik-contact](https://github.com/Majikah/majik-contact)
-- Business email: [business@thezelijah.world](mailto:business@thezelijah.world)
-- Website: [thezelijah.world](https://www.thezelijah.world)
+**Developer**: [Josef Elijah Fabian](https://github.com/jedlsf)
+**GitHub**: [https://github.com/Majikah](https://github.com/Majikah)
+**Project Repository**: [https://github.com/Majikah/majik-contact](https://github.com/Majikah/majik-contact)
+
+---
+
+## Contact
+
+- **Business Email**: [business@majikah.solutions](mailto:business@majikah.solutions)
+- **Official Website**: [https://www.thezelijah.world](https://www.thezelijah.world)
+- **Majikah Ecosystem**: [https://majikah.solutions](https://majikah.solutions)
